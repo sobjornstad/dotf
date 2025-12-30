@@ -266,8 +266,9 @@ class TestUseDryRun:
         )
 
         assert exit_code == ExitCode.SUCCESS
-        assert "no change: bashrc already exists in _hosts/testhost.testuser.toml" in stdout
-        assert "(deploying to ~/.bashrc)" in stdout
+        # Format: no change: TARGET already exists in _hosts/HOST.USER.toml (pointing to DOTFILE)
+        assert "no change: ~/.bashrc already exists in _hosts/testhost.testuser.toml" in stdout
+        assert "(pointing to bashrc)" in stdout
 
     def test_use_dry_run_already_configured_different_target(
         self, env: DotfTestEnv
@@ -284,10 +285,9 @@ class TestUseDryRun:
 
         assert exit_code == ExitCode.SUCCESS
         # Should show the EXISTING target (~/.config/bashrc), not the requested one
-        assert "no change: bashrc already exists in _hosts/testhost.testuser.toml" in stdout
-        assert "(deploying to ~/.config/bashrc)" in stdout
-        # Should NOT show the requested target
-        assert "~/.bashrc" not in stdout or "~/.config/bashrc" in stdout
+        # Format: no change: TARGET already exists in _hosts/HOST.USER.toml (pointing to DOTFILE)
+        assert "no change: ~/.config/bashrc already exists in _hosts/testhost.testuser.toml" in stdout
+        assert "(pointing to bashrc)" in stdout
 
     def test_use_dry_run_with_no_deploy_flag(self, env: DotfTestEnv) -> None:
         """Dry-run takes precedence over --no-deploy (both show what would happen)."""

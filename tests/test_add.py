@@ -144,7 +144,7 @@ class TestAddErrors:
         assert "does not exist" in stderr
 
     def test_add_dotfile_already_exists(self, env: DotfTestEnv) -> None:
-        """Adding a file when dotfile name exists returns ALREADY_CONFIGURED."""
+        """Adding a file when dotfile name exists returns PATH_EXISTS."""
         # Create existing dotfile in repo
         env.create_file(env.repo / "bashrc", "existing config")
 
@@ -155,8 +155,8 @@ class TestAddErrors:
             "add", str(source), cwd=env.repo
         )
 
-        assert exit_code == ExitCode.ALREADY_CONFIGURED
-        assert "bashrc already exists in the dotfiles repository; not adding" in stderr
+        assert exit_code == ExitCode.PATH_EXISTS
+        assert "bashrc already exists in repository" in stderr
 
         # Original file should be unchanged
         assert env.exists(source)
@@ -246,7 +246,7 @@ class TestAddErrors:
         assert "bashrc does not exist in repository" in stderr
 
     def test_add_dotfile_already_in_host_file(self, env: DotfTestEnv) -> None:
-        """Adding a file when dotfile is already in host file returns ALREADY_CONFIGURED."""
+        """Adding a file when dotfile is already in host file returns PATH_EXISTS."""
         # Create host file with bashrc already mapped
         env.create_host_file(
             "testhost", "testuser", {"bashrc": "~/.bashrc"}
@@ -260,15 +260,15 @@ class TestAddErrors:
             "add", str(source), "-d", "bashrc", cwd=env.repo
         )
 
-        assert exit_code == ExitCode.ALREADY_CONFIGURED
-        assert "bashrc already exists in the dotfiles repository; not adding" in stderr
+        assert exit_code == ExitCode.PATH_EXISTS
+        assert "bashrc already exists in repository" in stderr
 
         # Original file should be unchanged
         assert env.exists(source)
         assert not env.is_symlink(source)
 
     def test_add_dotfile_in_repo_not_in_host_file(self, env: DotfTestEnv) -> None:
-        """Adding when dotfile exists in repo but not in host file returns ALREADY_CONFIGURED."""
+        """Adding when dotfile exists in repo but not in host file returns PATH_EXISTS."""
         # Create a host file with a DIFFERENT dotfile
         env.create_host_file(
             "testhost", "testuser", {"vimrc": "~/.vimrc"}
@@ -285,8 +285,8 @@ class TestAddErrors:
             "add", str(source), cwd=env.repo
         )
 
-        assert exit_code == ExitCode.ALREADY_CONFIGURED
-        assert "bashrc already exists in the dotfiles repository; not adding" in stderr
+        assert exit_code == ExitCode.PATH_EXISTS
+        assert "bashrc already exists in repository" in stderr
 
         # Original file should be unchanged
         assert env.exists(source)

@@ -120,8 +120,8 @@ def cmd_use(args: Namespace) -> int:
             if dry_run:
                 # Dry-run output for already configured
                 print(
-                    f"no change: {dotfile_name} already exists in "
-                    f"_hosts/{host_file_name} (deploying to {existing_target})"
+                    f"no change: {existing_target} already exists in "
+                    f"_hosts/{host_file_name} (pointing to {dotfile_name})"
                 )
                 return ExitCode.SUCCESS
 
@@ -152,7 +152,7 @@ def cmd_use(args: Namespace) -> int:
         # Not in host file - add it
         if dry_run:
             print(
-                f"add mapping to _hosts/{host_file_name} and deploy: "
+                f"add mapping to _hosts/{host_file_name} and deployed: "
                 f"{target_str} -> {dotfile_name}"
             )
             return ExitCode.SUCCESS
