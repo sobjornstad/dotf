@@ -47,6 +47,11 @@ def create_parser() -> argparse.ArgumentParser:
         help="Show this help message and exit",
     )
     freeze_parser.add_argument(
+        "-V", "--version",
+        action="version",
+        version=f"dotf {__version__}",
+    )
+    freeze_parser.add_argument(
         "-h",
         dest="hostname",
         metavar="HOSTNAME",
@@ -66,6 +71,11 @@ def create_parser() -> argparse.ArgumentParser:
         description="Deploy symlinks from host file to filesystem",
     )
     deploy_parser.add_argument(
+        "-V", "--version",
+        action="version",
+        version=f"dotf {__version__}",
+    )
+    deploy_parser.add_argument(
         "-n", "--dry-run",
         action="store_true",
         dest="dry_run",
@@ -83,6 +93,11 @@ def create_parser() -> argparse.ArgumentParser:
         "--help",
         action="help",
         help="Show this help message and exit",
+    )
+    add_parser.add_argument(
+        "-V", "--version",
+        action="version",
+        version=f"dotf {__version__}",
     )
     add_parser.add_argument(
         "filename",
@@ -125,6 +140,11 @@ def create_parser() -> argparse.ArgumentParser:
         "--help",
         action="help",
         help="Show this help message and exit",
+    )
+    use_parser.add_argument(
+        "-V", "--version",
+        action="version",
+        version=f"dotf {__version__}",
     )
     use_parser.add_argument(
         "dotfile_name",
@@ -175,6 +195,11 @@ def create_parser() -> argparse.ArgumentParser:
         help="Show this help message and exit",
     )
     validate_parser.add_argument(
+        "-V", "--version",
+        action="version",
+        version=f"dotf {__version__}",
+    )
+    validate_parser.add_argument(
         "-h",
         dest="hostname",
         metavar="HOSTNAME",
@@ -192,6 +217,11 @@ def create_parser() -> argparse.ArgumentParser:
         "status",
         help="Show status of dotfiles",
         description="Show status of dotfiles",
+    )
+    status_parser.add_argument(
+        "-V", "--version",
+        action="version",
+        version=f"dotf {__version__}",
     )
     status_parser.add_argument(
         "-a", "--all",

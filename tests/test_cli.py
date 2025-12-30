@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+
+from pyfakefs.fake_filesystem import FakeFilesystem
 
 from dotf import __version__
 from dotf.exitcodes import ExitCode
@@ -196,6 +199,7 @@ def test_valid_host_user_args_freeze(env: DotfTestEnv) -> None:
 
 def test_stub_commands_return_success(env: DotfTestEnv) -> None:
     """Test that stub commands print 'not implemented' and return SUCCESS."""
+    # Commands without required positional args
     commands = [
         ["freeze"],
         ["deploy"],
@@ -207,3 +211,85 @@ def test_stub_commands_return_success(env: DotfTestEnv) -> None:
         exit_code, stdout, stderr = env.run_dotf(*cmd)
         assert exit_code == ExitCode.SUCCESS, f"Command {cmd} failed"
         assert "not implemented" in stdout, f"Command {cmd} missing stub message"
+
+    # Commands with required positional args
+    env.create_file(env.home / ".testfile", "content")
+    exit_code, stdout, stderr = env.run_dotf("add", str(env.home / ".testfile"))
+    assert exit_code == ExitCode.SUCCESS
+    assert "not implemented" in stdout
+
+    exit_code, stdout, stderr = env.run_dotf("use", "testfile")
+    assert exit_code == ExitCode.SUCCESS
+    assert "not implemented" in stdout
+
+
+def test_harness_isolation(fake_fs: FakeFilesystem) -> None:
+    """Test that files created in fake_fs don't exist on real filesystem."""
+    # Create a unique test path
+    test_path = "/tmp/dotf_isolation_test_12345"
+
+    # Create the file in fake filesystem
+    fake_fs.create_file(test_path, contents="fake content")
+
+    # Verify it exists in fake filesystem
+    assert Path(test_path).exists()
+
+    # Use pyfakefs pause() to temporarily access real filesystem
+    fake_fs.pause()
+    try:
+        real_exists = os.path.exists(test_path)
+    finally:
+        fake_fs.resume()
+
+    assert not real_exists, "File should not exist on real filesystem"
+
+
+def test_add_requires_filename(env: DotfTestEnv) -> None:
+    """Test that dotf add without FILENAME produces an error."""
+    exit_code, stdout, stderr = env.run_dotf("add")
+
+    assert exit_code == ExitCode.INVALID_ARGS
+    assert "FILENAME" in stderr or "required" in stderr.lower()
+
+
+def test_use_requires_dotfile_name(env: DotfTestEnv) -> None:
+    """Test that dotf use without DOTFILE_NAME produces an error."""
+    exit_code, stdout, stderr = env.run_dotf("use")
+
+    assert exit_code == ExitCode.INVALID_ARGS
+    assert "DOTFILE_NAME" in stderr or "required" in stderr.lower()
+
+
+def test_invalid_subcommand(env: DotfTestEnv) -> None:
+    """Test that an invalid subcommand produces an error."""
+    exit_code, stdout, stderr = env.run_dotf("invalid_command")
+
+    assert exit_code == ExitCode.INVALID_ARGS
+    assert "invalid_command" in stderr or "invalid choice" in stderr.lower()
+
+
+def test_version_on_subcommand(env: DotfTestEnv) -> None:
+    """Test that --version on subcommands shows version."""
+    subcommands = ["freeze", "deploy", "add", "use", "validate", "status"]
+
+    for cmd in subcommands:
+        exit_code, stdout, stderr = env.run_dotf(cmd, "--version")
+        assert exit_code == ExitCode.SUCCESS, f"{cmd} --version failed"
+        assert f"dotf {__version__}" in stdout, f"{cmd} --version missing version"
+
+
+def test_harness_resolves_bare_tilde(env: DotfTestEnv) -> None:
+    """Test that the harness resolves bare ~ correctly."""
+    resolved = env._resolve_path("~")
+    assert resolved == env.home
+
+    resolved_with_slash = env._resolve_path("~/subdir")
+    assert resolved_with_slash == env.home / "subdir"
+
+
+def test_harness_cwd_parameter(env: DotfTestEnv) -> None:
+    """Test that run_dotf respects the cwd parameter."""
+    # This test verifies the cwd parameter is available
+    # Actual CWD-based repo detection will be tested in Stage 2
+    exit_code, stdout, stderr = env.run_dotf("--help", cwd=env.repo)
+    assert exit_code == ExitCode.SUCCESS

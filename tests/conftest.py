@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from unittest import mock
 
 import pytest
+import tomlkit
 from pyfakefs.fake_filesystem import FakeFilesystem
 
 if TYPE_CHECKING:
@@ -116,21 +117,21 @@ class DotfTestEnv:
         Returns:
             The path to the created file.
         """
-        lines = ["[installed_paths]"]
+        doc = tomlkit.document()
+
+        # Create installed_paths table
+        installed_table = tomlkit.table()
         for name, target in installed_paths.items():
-            # Quote keys that need it
-            if "." in name or "-" in name:
-                lines.append(f'"{name}" = "{target}"')
-            else:
-                lines.append(f'{name} = "{target}"')
+            installed_table.add(name, target)
+        doc.add("installed_paths", installed_table)
 
+        # Create global table with silenced_paths if provided
         if silenced_paths:
-            lines.append("")
-            lines.append("[global]")
-            paths_str = ", ".join(f'"{p}"' for p in silenced_paths)
-            lines.append(f"silenced_paths = [{paths_str}]")
+            global_table = tomlkit.table()
+            global_table.add("silenced_paths", silenced_paths)
+            doc.add("global", global_table)
 
-        content = "\n".join(lines) + "\n"
+        content = tomlkit.dumps(doc)
         filename = f"{hostname}.{username}.toml"
         return self.create_file(self.repo / "_hosts" / filename, content)
 
@@ -138,12 +139,14 @@ class DotfTestEnv:
         self,
         *args: str,
         env_vars: dict[str, str] | None = None,
+        cwd: Path | None = None,
     ) -> tuple[int, str, str]:
         """Run the dotf CLI with the given arguments.
 
         Args:
             *args: Command-line arguments.
             env_vars: Environment variables to set.
+            cwd: Working directory to use (defaults to home).
 
         Returns:
             Tuple of (exit_code, stdout, stderr).
@@ -159,11 +162,15 @@ class DotfTestEnv:
         if env_vars:
             env_patches.update(env_vars)
 
+        # Default cwd to home directory
+        working_dir = str(cwd) if cwd else str(self.home)
+
         with (
             mock.patch.dict("os.environ", env_patches, clear=False),
             mock.patch("sys.stdout", stdout_capture),
             mock.patch("sys.stderr", stderr_capture),
             mock.patch("os.path.expanduser", self._fake_expanduser),
+            mock.patch("os.getcwd", return_value=working_dir),
         ):
             exit_code = main(list(args))
 
@@ -241,8 +248,10 @@ class DotfTestEnv:
         path = Path(path)
         path_str = str(path)
 
-        if path_str.startswith("~"):
-            path = self.home / path_str[2:]  # Skip "~/"
+        if path_str == "~":
+            path = self.home
+        elif path_str.startswith("~/"):
+            path = self.home / path_str[2:]
 
         if not path.is_absolute():
             path = self.home / path
