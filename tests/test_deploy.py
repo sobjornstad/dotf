@@ -344,7 +344,7 @@ class TestDeployExpectedPaths:
         exit_code, stdout, stderr = env.run_dotf("-v", "deploy")
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "expected_path vimrc not listed as installed or silenced in testhost.testuser.toml" in stderr
+        assert "expected_path vimrc not listed as installed or silenced in _hosts/testhost.testuser.toml" in stderr
 
     def test_silenced_expected_path_no_warning(self, env: DotfTestEnv) -> None:
         """No warning when expected_path is in silenced_paths."""
@@ -650,3 +650,187 @@ class TestDeployRelativeSymlinks:
         target = env.readlink("~/.bashrc")
         # Should be relative path like "../dotfiles/bashrc" or "dotfiles/bashrc"
         assert not str(target).startswith("/")
+
+
+class TestDeployMultipleExpectedPaths:
+    """Tests for multiple expected paths warnings."""
+
+    def test_multiple_missing_expected_paths(self, env: DotfTestEnv) -> None:
+        """Warning for each missing expected path, sorted alphabetically."""
+        # Create dotf.toml with multiple expected_paths
+        env.create_dotf_toml(expected_paths=["zshrc", "bashrc", "vimrc", "tmux.conf"])
+
+        # Create all dotfiles in the repository
+        env.create_file(env.repo / "bashrc", "# bash config")
+        env.create_file(env.repo / "vimrc", '" vim config')
+        env.create_file(env.repo / "zshrc", "# zsh config")
+        env.create_file(env.repo / "tmux.conf", "# tmux config")
+
+        # Create host file with only bashrc installed
+        env.create_host_file(
+            "testhost",
+            "testuser",
+            {"bashrc": "~/.bashrc"},
+        )
+
+        exit_code, stdout, stderr = env.run_dotf("-v", "deploy")
+
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+
+        # All missing expected paths should be warned about
+        assert "expected_path tmux.conf not listed" in stderr
+        assert "expected_path vimrc not listed" in stderr
+        assert "expected_path zshrc not listed" in stderr
+
+        # Warnings should appear in sorted alphabetical order
+        tmux_pos = stderr.find("tmux.conf")
+        vimrc_pos = stderr.find("vimrc")
+        zshrc_pos = stderr.find("zshrc")
+        assert tmux_pos < vimrc_pos < zshrc_pos
+
+
+class TestDeployIOErrors:
+    """Tests for I/O error handling."""
+
+    def test_permission_denied_on_symlink_creation(self, env: DotfTestEnv) -> None:
+        """Error with PERMISSION_DENIED exit code when symlink creation fails due to permissions."""
+        import errno
+        from unittest import mock
+
+        # Create dotfile in repository
+        env.create_file(env.repo / "bashrc", "# bash config")
+
+        # Create host file
+        env.create_host_file(
+            "testhost",
+            "testuser",
+            {"bashrc": "~/.bashrc"},
+        )
+
+        # Mock symlink_to to raise permission denied
+        original_symlink_to = type(env.home / "dummy").symlink_to
+
+        def mock_symlink_to(self: type, target: str) -> None:
+            raise OSError(errno.EACCES, "Permission denied")
+
+        with mock.patch.object(type(env.home / "dummy"), "symlink_to", mock_symlink_to):
+            exit_code, stdout, stderr = env.run_dotf("deploy")
+
+        assert exit_code == ExitCode.PERMISSION_DENIED
+        assert "failed to create symlink" in stderr
+
+    def test_io_error_on_symlink_creation(self, env: DotfTestEnv) -> None:
+        """Error with IO_ERROR exit code when symlink creation fails due to I/O error."""
+        import errno
+        from unittest import mock
+
+        # Create dotfile in repository
+        env.create_file(env.repo / "bashrc", "# bash config")
+
+        # Create host file
+        env.create_host_file(
+            "testhost",
+            "testuser",
+            {"bashrc": "~/.bashrc"},
+        )
+
+        # Mock symlink_to to raise I/O error
+        original_symlink_to = type(env.home / "dummy").symlink_to
+
+        def mock_symlink_to(self: type, target: str) -> None:
+            raise OSError(errno.EIO, "I/O error")
+
+        with mock.patch.object(type(env.home / "dummy"), "symlink_to", mock_symlink_to):
+            exit_code, stdout, stderr = env.run_dotf("deploy")
+
+        assert exit_code == ExitCode.IO_ERROR
+        assert "failed to create symlink" in stderr
+
+    def test_io_error_during_move(self, env: DotfTestEnv) -> None:
+        """Error when moving file to .old fails."""
+        import errno
+        from unittest import mock
+
+        # Create dotfile in repository
+        env.create_file(env.repo / "bashrc", "# bash config in repo")
+
+        # Create existing file at target
+        env.create_file("~/.bashrc", "# local bash config")
+
+        # Create host file
+        env.create_host_file(
+            "testhost",
+            "testuser",
+            {"bashrc": "~/.bashrc"},
+        )
+
+        # Mock shutil.move to raise I/O error
+        def mock_move(src: str, dst: str) -> None:
+            raise OSError(errno.EIO, "I/O error")
+
+        with mock.patch("dotf.cmd_deploy.shutil.move", mock_move):
+            exit_code, stdout, stderr = env.run_dotf("deploy")
+
+        assert exit_code == ExitCode.IO_ERROR
+        assert "failed to move" in stderr
+
+
+class TestDeployRollback:
+    """Tests for rollback behavior on failure."""
+
+    def test_rollback_on_symlink_failure(self, env: DotfTestEnv) -> None:
+        """Rollback the move when symlink creation fails after successful move."""
+        import errno
+        from unittest import mock
+
+        # Create dotfile in repository
+        env.create_file(env.repo / "bashrc", "# bash config in repo")
+
+        # Create existing file at target
+        env.create_file("~/.bashrc", "# local bash config")
+
+        # Create host file
+        env.create_host_file(
+            "testhost",
+            "testuser",
+            {"bashrc": "~/.bashrc"},
+        )
+
+        # Track calls to understand what happened
+        move_calls: list[tuple[str, str]] = []
+        original_move = __import__("shutil").move
+
+        def tracking_move(src: str, dst: str) -> None:
+            move_calls.append((src, dst))
+            original_move(src, dst)
+
+        # First move (to .old) should succeed, symlink fails, then rollback move
+        symlink_called = [False]
+
+        def mock_symlink_to(self: type, target: str) -> None:
+            symlink_called[0] = True
+            raise OSError(errno.EIO, "I/O error during symlink")
+
+        with (
+            mock.patch("dotf.cmd_deploy.shutil.move", tracking_move),
+            mock.patch.object(type(env.home / "dummy"), "symlink_to", mock_symlink_to),
+        ):
+            exit_code, stdout, stderr = env.run_dotf("deploy")
+
+        assert exit_code == ExitCode.IO_ERROR
+        assert "failed to create symlink" in stderr
+
+        # Should have attempted: (1) move to .old, (2) rollback move back
+        assert len(move_calls) == 2
+        # First call: move ~/.bashrc to ~/.bashrc.old
+        assert ".bashrc" in move_calls[0][0]
+        assert ".bashrc.old" in move_calls[0][1]
+        # Second call: rollback ~/.bashrc.old back to ~/.bashrc
+        assert ".bashrc.old" in move_calls[1][0]
+        assert move_calls[1][1].endswith(".bashrc")
+        assert not move_calls[1][1].endswith(".bashrc.old")
+
+        # After rollback, original file should be restored
+        assert env.exists("~/.bashrc")
+        assert not env.is_symlink("~/.bashrc")
+        assert env.read_file("~/.bashrc") == "# local bash config"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import getpass
 import os
 import shutil
@@ -23,6 +24,20 @@ from dotf.repo import (
 
 if TYPE_CHECKING:
     from argparse import Namespace
+
+
+def _get_exit_code_for_oserror(e: OSError) -> ExitCode:
+    """Determine the appropriate exit code for an OSError.
+
+    Args:
+        e: The OSError to analyze.
+
+    Returns:
+        PERMISSION_DENIED for permission errors, IO_ERROR otherwise.
+    """
+    if e.errno in (errno.EACCES, errno.EPERM):
+        return ExitCode.PERMISSION_DENIED
+    return ExitCode.IO_ERROR
 
 
 def _format_path_for_display(path: Path, home: Path) -> str:
@@ -71,7 +86,7 @@ def _deploy_single_path(
     host_file_name: str,
     is_verbose: bool,
     dry_run: bool,
-) -> tuple[bool, bool]:
+) -> tuple[bool, bool, ExitCode | None]:
     """Deploy a single dotfile mapping.
 
     Args:
@@ -84,17 +99,18 @@ def _deploy_single_path(
         dry_run: Whether to only show what would be done.
 
     Returns:
-        Tuple of (success, had_warning) where success is False if an error
-        occurred that should stop processing.
+        Tuple of (success, had_warning, exit_code) where success is False if
+        an error occurred that should stop processing, and exit_code is the
+        appropriate exit code for the error (None if success is True).
     """
-    # Check dotfile exists in repository
+    # Check dotfile exists in repository (defensive - validation should catch this)
     dotfile_path = repo / dotfile_name
     if not dotfile_path.exists():
         error(
-            f"{dotfile_name} configured in {host_file_name} "
+            f"{dotfile_name} configured in _hosts/{host_file_name} "
             "not found in repository"
         )
-        return False, False
+        return False, False, ExitCode.PATH_NOT_FOUND
 
     # Expand the target path
     expanded_target = expand_path(target_str)
@@ -107,7 +123,7 @@ def _deploy_single_path(
         warning(
             f"parent directories of {display_target} not present; not deploying"
         )
-        return True, True
+        return True, True, None
 
     # Handle different cases based on destination state
     if target_path.is_symlink():
@@ -115,14 +131,14 @@ def _deploy_single_path(
         if _is_correct_symlink(target_path, dotfile_path):
             # Case (e): already linked correctly
             verbose(f"already linked: {display_target}", is_verbose)
-            return True, False
+            return True, False, None
         else:
             # Case (c): wrong symlink
             warning(
                 f"{display_target} exists and points to a target other than "
                 f"{dotfile_name}; not deploying"
             )
-            return True, True
+            return True, True, None
 
     elif target_path.exists():
         # Case (d): regular file or directory exists (not symlink)
@@ -135,52 +151,55 @@ def _deploy_single_path(
                 f"failed to replace existing {display_target} with link to "
                 f"{dotfile_name}: not overwriting existing backup {display_old}"
             )
-            return True, True
+            return True, True, None
 
         if dry_run:
             print(f"would back up: {display_target} -> {display_old}")
             print(f"would link: {display_target} -> {dotfile_name}")
-            return True, False
+            return True, False, None
 
         # Move existing to .old
         try:
             shutil.move(str(target_path), str(old_path))
         except OSError as e:
+            exit_code = _get_exit_code_for_oserror(e)
             error(f"failed to move {display_target} to {display_old}: {e}")
-            return False, False
+            return False, False, exit_code
 
         # Create symlink
         try:
             make_relative_symlink(target_path, dotfile_path)
         except OSError as e:
+            exit_code = _get_exit_code_for_oserror(e)
             # Try to roll back the move
             try:
                 shutil.move(str(old_path), str(target_path))
             except OSError:
                 pass  # Rollback failed, but continue with error message
             error(f"failed to create symlink {display_target}: {e}")
-            return False, False
+            return False, False, exit_code
 
         warning(
             f"moved existing {display_target} to {display_old} before "
             f"linking {display_target} -> {dotfile_name}"
         )
-        return True, True
+        return True, True, None
 
     else:
         # Case (b): nothing exists at destination
         if dry_run:
             print(f"would link: {display_target} -> {dotfile_name}")
-            return True, False
+            return True, False, None
 
         try:
             make_relative_symlink(target_path, dotfile_path)
         except OSError as e:
+            exit_code = _get_exit_code_for_oserror(e)
             error(f"failed to create symlink {display_target}: {e}")
-            return False, False
+            return False, False, exit_code
 
         verbose(f"new link: {display_target} -> {dotfile_name}", is_verbose)
-        return True, False
+        return True, False, None
 
 
 def cmd_deploy(args: Namespace) -> int:
@@ -247,7 +266,7 @@ def cmd_deploy(args: Namespace) -> int:
 
         # Deploy each path
         for dotfile_name, target_str in installed_paths.items():
-            success, had_warning = _deploy_single_path(
+            success, had_warning, exit_code = _deploy_single_path(
                 dotfile_name=dotfile_name,
                 target_str=target_str,
                 repo=repo,
@@ -257,15 +276,16 @@ def cmd_deploy(args: Namespace) -> int:
                 dry_run=dry_run,
             )
             if not success:
-                # PATH_NOT_FOUND error for missing dotfile
-                return ExitCode.PATH_NOT_FOUND
+                # Return the specific exit code from the deployment failure
+                assert exit_code is not None
+                return exit_code
 
         # Check for missing expected_paths
         for expected in sorted(expected_paths):
             if expected not in installed_paths and expected not in silenced_paths:
                 warning(
                     f"expected_path {expected} not listed as installed or "
-                    f"silenced in {host_file_path.name}"
+                    f"silenced in _hosts/{host_file_path.name}"
                 )
 
         if ctx.has_warnings:
