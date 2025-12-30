@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, cast
 
 import tomlkit
 
@@ -39,10 +39,11 @@ class TestFreezeBasicSymlinks:
         # Verify host file contents
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        assert "bashrc" in doc["installed_paths"]
-        assert "vimrc" in doc["installed_paths"]
-        assert doc["installed_paths"]["bashrc"] == "~/.bashrc"
-        assert doc["installed_paths"]["vimrc"] == "~/.vimrc"
+        installed_paths = cast(dict[str, Any], doc["installed_paths"])
+        assert "bashrc" in installed_paths
+        assert "vimrc" in installed_paths
+        assert installed_paths["bashrc"] == "~/.bashrc"
+        assert installed_paths["vimrc"] == "~/.vimrc"
 
     def test_freeze_symlinks_in_config_subdir(self, env: DotfTestEnv) -> None:
         """Freeze symlinks from ~/.config/app/name locations."""
@@ -63,7 +64,8 @@ class TestFreezeBasicSymlinks:
         host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        assert doc["installed_paths"]["init.lua"] == "~/.config/nvim/init.lua"
+        installed_paths = cast(dict[str, Any], doc["installed_paths"])
+        assert installed_paths["init.lua"] == "~/.config/nvim/init.lua"
 
     def test_freeze_symlinks_in_config_direct(self, env: DotfTestEnv) -> None:
         """Freeze symlinks from ~/.config/name locations."""
@@ -84,7 +86,8 @@ class TestFreezeBasicSymlinks:
         host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        assert doc["installed_paths"]["starship.toml"] == "~/.config/starship.toml"
+        installed_paths = cast(dict[str, Any], doc["installed_paths"])
+        assert installed_paths["starship.toml"] == "~/.config/starship.toml"
 
     def test_freeze_directory_symlink(self, env: DotfTestEnv) -> None:
         """Freeze symlinks pointing to directories in the repository."""
@@ -141,8 +144,9 @@ class TestFreezeNonSymlinks:
         host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        assert "vimrc" in doc["installed_paths"]
-        assert "bashrc" not in doc["installed_paths"]
+        installed_paths = cast(dict[str, Any], doc["installed_paths"])
+        assert "vimrc" in installed_paths
+        assert "bashrc" not in installed_paths
 
 
 class TestFreezeMultipleConfigMatches:
@@ -175,8 +179,9 @@ class TestFreezeMultipleConfigMatches:
         host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        assert "init.lua" not in doc["installed_paths"]
-        assert "bashrc" in doc["installed_paths"]
+        installed_paths = cast(dict[str, Any], doc["installed_paths"])
+        assert "init.lua" not in installed_paths
+        assert "bashrc" in installed_paths
 
 
 class TestFreezeExpectedPaths:
@@ -207,8 +212,9 @@ class TestFreezeExpectedPaths:
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
         assert "global" in doc
-        assert "silenced_paths" in doc["global"]
-        silenced = doc["global"]["silenced_paths"]
+        global_section = cast(dict[str, Any], doc["global"])
+        assert "silenced_paths" in global_section
+        silenced = cast(list[str], global_section["silenced_paths"])
         assert "vimrc" in silenced
         assert "zshrc" in silenced
 
@@ -235,8 +241,10 @@ class TestFreezeExpectedPaths:
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
         # global section should not exist or silenced_paths should be empty/missing
-        if "global" in doc and "silenced_paths" in doc["global"]:
-            assert len(doc["global"]["silenced_paths"]) == 0
+        global_section = cast(dict[str, Any], doc.get("global", {}))
+        if "silenced_paths" in global_section:
+            silenced = cast(list[str], global_section["silenced_paths"])
+            assert len(silenced) == 0
 
     def test_expected_path_not_in_repo_not_silenced(self, env: DotfTestEnv) -> None:
         """Expected paths that don't exist in repo are not silenced."""
@@ -257,8 +265,10 @@ class TestFreezeExpectedPaths:
         host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        if "global" in doc:
-            assert "silenced_paths" not in doc["global"] or len(doc["global"]["silenced_paths"]) == 0
+        global_section = cast(dict[str, Any], doc.get("global", {}))
+        if "silenced_paths" in global_section:
+            silenced = cast(list[str], global_section["silenced_paths"])
+            assert len(silenced) == 0
 
     def test_not_symlink_expected_path_both_warnings(self, env: DotfTestEnv) -> None:
         """Both warnings printed when expected path exists but isn't symlink.
@@ -292,8 +302,11 @@ class TestFreezeExpectedPaths:
         host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        assert "bashrc" in doc["global"]["silenced_paths"]
-        assert "vimrc" in doc["installed_paths"]
+        global_section = cast(dict[str, Any], doc["global"])
+        silenced = cast(list[str], global_section["silenced_paths"])
+        installed_paths = cast(dict[str, Any], doc["installed_paths"])
+        assert "bashrc" in silenced
+        assert "vimrc" in installed_paths
 
 
 class TestFreezeHostFileExists:
@@ -485,7 +498,8 @@ class TestFreezeExcludesPrefixedFiles:
         host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
         content = env.read_file(host_file_path)
         doc = tomlkit.parse(content)
-        assert "_private" not in doc["installed_paths"]
+        installed_paths = cast(dict[str, Any], doc["installed_paths"])
+        assert "_private" not in installed_paths
 
     def test_excludes_dot_prefixed(self, env: DotfTestEnv) -> None:
         """Files starting with . in repo are excluded from freeze."""

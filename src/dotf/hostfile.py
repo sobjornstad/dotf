@@ -271,3 +271,12 @@ class HostFile:
                 raise HostFileValidationError(
                     f"dotfile names may not begin with . or _: {key_str}"
                 )
+
+        # Validate silenced_paths type if present
+        global_section = self._doc.get("global")
+        if global_section is not None:
+            silenced = global_section.get("silenced_paths")
+            if silenced is not None and not isinstance(silenced, list):
+                raise HostFileValidationError(
+                    "[global] silenced_paths must be an array"
+                )

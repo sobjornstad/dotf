@@ -449,7 +449,7 @@ silenced_paths = []
         assert host_file.silenced_paths == []
 
     def test_load_non_list_silenced_paths(self, env: DotfTestEnv) -> None:
-        """Non-list silenced_paths value should be treated as empty."""
+        """Non-list silenced_paths value should raise validation error."""
         content = """\
 [installed_paths]
 bashrc = "~/.bashrc"
@@ -462,10 +462,9 @@ silenced_paths = "not_a_list"
             content,
         )
 
-        host_file = HostFile.load(host_file_path)
-
-        # Non-list is treated as empty
-        assert host_file.silenced_paths == []
+        with pytest.raises(HostFileValidationError) as exc_info:
+            HostFile.load(host_file_path)
+        assert "[global] silenced_paths must be an array" in str(exc_info.value)
 
 
 class TestHostFileDuplicateHandling:
