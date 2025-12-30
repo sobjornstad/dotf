@@ -287,8 +287,10 @@ def cmd_validate(args: Namespace) -> int:
     """Handle the validate subcommand."""
     if not validate_host_user_args(args):
         return ExitCode.INVALID_ARGS
-    print("validate: not implemented")
-    return ExitCode.SUCCESS
+
+    from dotf.cmd_validate import cmd_validate as validate_impl
+
+    return validate_impl(args)
 
 
 def cmd_status(args: Namespace) -> int:

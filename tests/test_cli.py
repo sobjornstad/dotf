@@ -200,10 +200,10 @@ def test_valid_host_user_args_freeze(env: DotfTestEnv) -> None:
 def test_stub_commands_return_success(env: DotfTestEnv) -> None:
     """Test that stub commands print 'not implemented' and return SUCCESS."""
     # Commands without required positional args
+    # Note: validate is fully implemented in Stage 4, so not included here
     commands = [
         ["freeze"],
         ["deploy"],
-        ["validate"],
         ["status"],
     ]
 
