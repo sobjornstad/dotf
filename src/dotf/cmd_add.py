@@ -190,12 +190,13 @@ def cmd_add(args: Namespace) -> int:
             return ExitCode.PATH_EXISTS
 
         # Check if dotfile is already configured in host file
+        # (prevents "duplicate key" errors when editing the host file)
         if host_file_path.exists():
             try:
                 existing_host_file = HostFile.load(host_file_path)
                 if dotfile_name in existing_host_file.installed_paths:
-                    error(f"{dotfile_name} already exists in repository")
-                    return ExitCode.PATH_EXISTS
+                    error(f"{dotfile_name} already configured in host file")
+                    return ExitCode.ALREADY_CONFIGURED
             except (HostFileParseError, HostFileValidationError):
                 # If we can't parse the host file, we'll catch this later when editing
                 pass

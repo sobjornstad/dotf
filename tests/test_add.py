@@ -246,12 +246,15 @@ class TestAddErrors:
         assert "bashrc does not exist in repository" in stderr
 
     def test_add_dotfile_already_in_host_file(self, env: DotfTestEnv) -> None:
-        """Adding a file when dotfile is already in host file returns PATH_EXISTS."""
-        # Create host file with bashrc already mapped
+        """Adding a file when dotfile name is already in host file returns ALREADY_CONFIGURED.
+
+        This prevents duplicate key errors when editing the host file, and gives
+        a clear error message distinguishing "in host file" from "in repository".
+        """
+        # Create host file with bashrc already mapped (but bashrc not in repo)
         env.create_host_file(
             "testhost", "testuser", {"bashrc": "~/.bashrc"}
         )
-        # Note: bashrc doesn't need to exist in repo for this test
 
         # Try to add a different file with the same dotfile name
         source = env.create_file("~/other_bashrc", "new config")
@@ -260,8 +263,9 @@ class TestAddErrors:
             "add", str(source), "-d", "bashrc", cwd=env.repo
         )
 
-        assert exit_code == ExitCode.PATH_EXISTS
-        assert "bashrc already exists in repository" in stderr
+        # Should fail with ALREADY_CONFIGURED (not PATH_EXISTS)
+        assert exit_code == ExitCode.ALREADY_CONFIGURED
+        assert "bashrc already configured in host file" in stderr
 
         # Original file should be unchanged
         assert env.exists(source)

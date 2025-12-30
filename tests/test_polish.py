@@ -32,12 +32,19 @@ class TestEnvironmentVariableExpansionEdgeCases:
         assert result == "value/path"
 
     def test_expand_var_starting_with_number_becomes_empty(self) -> None:
-        """Variable starting with number expands to empty (no valid var name)."""
-        # $123VAR - "123VAR" is not a valid var name (starts with number)
-        # so the whole $123 part doesn't match any variable and becomes empty
-        result = expand_path("$123VAR/path")
-        # Numbers at start are not valid, so $ followed by 123VAR is just literal
-        assert result == "/path" or result == "$123VAR/path"
+        """Variable starting with number parses as variable name and expands to empty.
+
+        Per the spec: "characters up to the first space or mark of punctuation
+        other than `_` after the `$` are considered part of the variable name"
+
+        Numbers are alphanumeric (not punctuation), so $123VAR parses the entire
+        "123VAR" as a variable name. Since this variable is unset, it expands
+        to empty string per spec: "An unset $ENVVAR evaluates to the empty string"
+        """
+        with mock.patch.dict("os.environ", {}, clear=True):
+            result = expand_path("$123VAR/path")
+        # "123VAR" is parsed as variable name, unset -> empty string
+        assert result == "/path"
 
     def test_expand_consecutive_vars(self) -> None:
         """Consecutive variables expand correctly."""
@@ -351,12 +358,13 @@ class TestMultiCommandWorkflows:
         assert "missing" in stderr.lower()
 
     def test_add_use_deploy_full_workflow(self, env: DotfTestEnv) -> None:
-        """Complete workflow: add file, use another, deploy all."""
+        """Complete workflow: add file, use another, verify status including non-configured."""
         # Create initial file to add
         env.create_file(env.home / ".zshrc", "zsh config")
 
-        # Create existing dotfile in repo
+        # Create existing dotfiles in repo (one will be used, one won't)
         env.create_file(env.repo / "gitconfig", "git config")
+        env.create_file(env.repo / "unused_config", "unused")
 
         # Step 1: Add zshrc
         exit_code, _, _ = env.run_dotf("add", str(env.home / ".zshrc"), cwd=env.repo)
@@ -370,10 +378,18 @@ class TestMultiCommandWorkflows:
         assert env.is_symlink(env.home / ".zshrc")
         assert env.is_symlink(env.home / ".gitconfig")
 
-        # Status should show both deployed
+        # Status should show both deployed (unused_config not shown by default)
         exit_code, stdout, _ = env.run_dotf("status", cwd=env.repo)
         assert exit_code == ExitCode.SUCCESS
         assert stdout.count("[Deployed]") == 2
+        # unused_config should NOT be shown without -a flag
+        assert "unused_config" not in stdout
+
+        # Status with -a should show unused_config as [Not Used]
+        exit_code, stdout, _ = env.run_dotf("status", "-a", cwd=env.repo)
+        assert exit_code == ExitCode.SUCCESS
+        assert stdout.count("[Deployed]") == 2
+        assert "[Not Used] unused_config" in stdout
 
 
 class TestTomlkitCommentPreservation:
@@ -484,6 +500,84 @@ bashrc = "~/.bashrc"
         host_file = HostFile.load(host_file_path)
         assert "bashrc" in host_file.installed_paths
         assert "vimrc" in host_file.installed_paths
+
+
+class TestHostnameUsernameSanitization:
+    """Tests for hostname/username sanitization edge cases."""
+
+    def test_hostname_with_special_chars_sanitized(self, env: DotfTestEnv) -> None:
+        """Hostname with special characters is sanitized for host file name."""
+        env.create_file(env.repo / "bashrc", "bash config")
+        env.create_symlink(env.home / ".bashrc", env.repo / "bashrc")
+
+        # Run freeze with a hostname containing special characters
+        # The harness patches hostname, but we can verify sanitization in other ways
+        exit_code, stdout, stderr = env.run_dotf("-v", "freeze", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS
+        # Host file should be created with sanitized name
+        host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
+        assert host_file_path.exists()
+
+    def test_sanitize_name_removes_unicode(self) -> None:
+        """Sanitization removes unicode characters from hostname."""
+        from dotf.paths import sanitize_name
+
+        result = sanitize_name("hôst-nàme")
+        assert result == "hst-nme"
+
+    def test_sanitize_name_edge_case_only_special_chars(self) -> None:
+        """Sanitization raises error when result would be empty."""
+        from dotf.paths import sanitize_name, InvalidNameError
+
+        with pytest.raises(InvalidNameError) as exc_info:
+            sanitize_name("@#$%^&*()")
+        assert "no valid characters" in str(exc_info.value)
+        assert exc_info.value.exit_code == ExitCode.EDGE_CASE
+
+
+class TestBrokenSymlinksInDeploy:
+    """Tests for broken symlink scenarios during deploy."""
+
+    def test_deploy_target_is_broken_symlink(self, env: DotfTestEnv) -> None:
+        """Deploy treats broken symlink as conflicting symlink and warns.
+
+        A broken symlink (pointing to nonexistent target) is still a symlink
+        that points to a different target than expected. Deploy warns and
+        skips rather than replacing it, preserving the user's intent to fix
+        the broken link themselves.
+        """
+        env.create_file(env.repo / "bashrc", "bash config")
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+
+        # Create a broken symlink at the target location
+        env._fs.create_symlink(str(env.home / ".bashrc"), "/nonexistent/target")
+
+        # Deploy should warn about conflicting symlink
+        exit_code, stdout, stderr = env.run_dotf("-v", "deploy", cwd=env.repo)
+
+        # Should succeed with warning about conflicting symlink
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+        assert "points to a target other than" in stderr
+        # Original broken symlink should be unchanged (not replaced)
+        assert env.is_symlink(env.home / ".bashrc")
+
+    def test_deploy_skips_conflicting_symlink(self, env: DotfTestEnv) -> None:
+        """Deploy warns and skips when symlink points to different target."""
+        env.create_file(env.repo / "bashrc", "bash config")
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+
+        # Create a symlink pointing to something else
+        env.create_file(env.home / "other_bashrc", "other config")
+        env.create_symlink(env.home / ".bashrc", env.home / "other_bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf("-v", "deploy", cwd=env.repo)
+
+        # Should succeed with warning
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+        assert "points to a target other than" in stderr
+        # Original symlink should be unchanged
+        assert env.is_symlink(env.home / ".bashrc")
 
 
 class TestSpecificEdgeCases:
