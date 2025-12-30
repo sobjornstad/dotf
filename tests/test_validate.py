@@ -93,6 +93,44 @@ class TestValidateAllHostFiles:
         assert exit_code == ExitCode.VALIDATION_FAILED
         assert "no host files in dotfiles repository" in stderr
 
+    def test_multiple_host_files_one_fails(self, env: DotfTestEnv) -> None:
+        """When validating all files, one failure still checks and reports all errors."""
+        # Create dotfiles in the repository
+        env.create_file(env.repo / "bashrc", "# bash config")
+        env.create_file(env.repo / "vimrc", "\" vim config")
+
+        # Create one valid host file
+        env.create_host_file(
+            "host1",
+            "user1",
+            {"bashrc": "~/.bashrc"},
+        )
+
+        # Create one invalid host file (references missing dotfile)
+        env.create_host_file(
+            "host2",
+            "user2",
+            {"nonexistent": "~/.nonexistent"},
+        )
+
+        # Create another invalid host file (different error)
+        env.create_file(env.repo / "real_config", "# real")
+        env.create_symlink(env.repo / "link_config", env.repo / "real_config")
+        env.create_host_file(
+            "host3",
+            "user3",
+            {"link_config": "~/.link_config"},
+        )
+
+        exit_code, stdout, stderr = env.run_dotf("validate")
+
+        assert exit_code == ExitCode.VALIDATION_FAILED
+        # Should report errors from both invalid files
+        assert "host2.user2.toml" in stderr
+        assert "nonexistent" in stderr
+        assert "host3.user3.toml" in stderr or "link_config" in stderr
+        assert "may not be symlinks" in stderr
+
 
 class TestValidateMissingPaths:
     """Tests for missing path validation."""
@@ -170,6 +208,48 @@ _private = "~/.private"
         assert ".hidden" in stderr
         assert "may not begin with . or _" in stderr
 
+    def test_silenced_path_underscore_prefix_error(self, env: DotfTestEnv) -> None:
+        """Error when silenced path starts with underscore."""
+        # Create files
+        env.create_file(env.repo / "bashrc", "# bash config")
+        env.create_file(env.repo / "_private", "# private")
+
+        # Create host file with underscore-prefixed silenced path
+        content = """[installed_paths]
+bashrc = "~/.bashrc"
+
+[global]
+silenced_paths = ["_private"]
+"""
+        env.create_file(env.repo / "_hosts/testhost.testuser.toml", content)
+
+        exit_code, stdout, stderr = env.run_dotf("validate")
+
+        assert exit_code == ExitCode.VALIDATION_FAILED
+        assert "_private" in stderr
+        assert "may not begin with . or _" in stderr
+
+    def test_silenced_path_dot_prefix_error(self, env: DotfTestEnv) -> None:
+        """Error when silenced path starts with dot."""
+        # Create files
+        env.create_file(env.repo / "bashrc", "# bash config")
+        env.create_file(env.repo / ".hidden", "# hidden")
+
+        # Create host file with dot-prefixed silenced path
+        content = """[installed_paths]
+bashrc = "~/.bashrc"
+
+[global]
+silenced_paths = [".hidden"]
+"""
+        env.create_file(env.repo / "_hosts/testhost.testuser.toml", content)
+
+        exit_code, stdout, stderr = env.run_dotf("validate")
+
+        assert exit_code == ExitCode.VALIDATION_FAILED
+        assert ".hidden" in stderr
+        assert "may not begin with . or _" in stderr
+
 
 class TestValidateSymlinks:
     """Tests for symlink validation."""
@@ -186,6 +266,28 @@ class TestValidateSymlinks:
             "testuser",
             {"link_config": "~/.link_config"},
         )
+
+        exit_code, stdout, stderr = env.run_dotf("validate")
+
+        assert exit_code == ExitCode.VALIDATION_FAILED
+        assert "link_config" in stderr
+        assert "may not be symlinks" in stderr
+
+    def test_silenced_path_symlink_in_repository_error(self, env: DotfTestEnv) -> None:
+        """Error when silenced path in repository is a symlink."""
+        # Create a real file and a symlink to it
+        env.create_file(env.repo / "bashrc", "# bash config")
+        env.create_file(env.repo / "real_config", "# real config")
+        env.create_symlink(env.repo / "link_config", env.repo / "real_config")
+
+        # Create host file with symlink in silenced_paths
+        content = """[installed_paths]
+bashrc = "~/.bashrc"
+
+[global]
+silenced_paths = ["link_config"]
+"""
+        env.create_file(env.repo / "_hosts/testhost.testuser.toml", content)
 
         exit_code, stdout, stderr = env.run_dotf("validate")
 

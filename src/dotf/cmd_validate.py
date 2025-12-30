@@ -149,14 +149,11 @@ def _check_overlapping_directories(
             if path1 == path2:
                 continue
 
-            # Normalize paths for comparison
-            p1 = Path(path1).resolve() if not path1.startswith("~") else Path(path1)
-            p2 = Path(path2).resolve() if not path2.startswith("~") else Path(path2)
-
             # Check if one is a subdirectory of the other
             # Using string comparison with trailing slash for safety
-            path1_str = str(p1).rstrip("/") + "/"
-            path2_str = str(p2).rstrip("/") + "/"
+            # Note: expand_path() already handles ~ expansion
+            path1_str = path1.rstrip("/") + "/"
+            path2_str = path2.rstrip("/") + "/"
 
             if path2_str.startswith(path1_str):
                 # path2 is under path1
@@ -263,6 +260,9 @@ def validate_host_file(
                 f"{result.host_file_name} lists {dotfile_name} as a silenced "
                 "path, but it does not exist in the repository"
             )
+        else:
+            # Check silenced path is not a symlink (same rule as installed_paths)
+            _check_dotfile_not_symlink(dotfile_name, repo, result)
 
     # Check for duplicate targets
     _check_duplicate_targets(installed_paths, result)
