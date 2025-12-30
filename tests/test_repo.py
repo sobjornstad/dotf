@@ -35,11 +35,26 @@ class TestFindRepository:
 
         # Set cwd to somewhere else without _dotf.toml
         with (
-            mock.patch("os.getcwd", return_value=str(env.home)),
+            mock.patch("pathlib.Path.cwd", return_value=env.home),
             mock.patch.dict("os.environ", {"DOTFILES_REPOSITORY": str(other_repo)}),
         ):
             repo = find_repository()
         assert repo == other_repo
+
+    def test_cwd_takes_priority_over_env_var(self, env: DotfTestEnv) -> None:
+        """CWD with _dotf.toml takes priority over DOTFILES_REPOSITORY."""
+        # Create another valid repo that env var points to
+        other_repo = env.create_dir("/other/dotfiles")
+        env.create_file(other_repo / "_dotf.toml", "")
+
+        # CWD is env.repo which has _dotf.toml, env var points elsewhere
+        with (
+            mock.patch("pathlib.Path.cwd", return_value=env.repo),
+            mock.patch.dict("os.environ", {"DOTFILES_REPOSITORY": str(other_repo)}),
+        ):
+            repo = find_repository()
+        # Should use CWD, not the env var
+        assert repo == env.repo
 
     def test_finds_repo_at_home_dotfiles(self, env: DotfTestEnv) -> None:
         """Repository is found at ~/dotfiles when no other options."""
@@ -47,7 +62,7 @@ class TestFindRepository:
         other_dir = env.create_dir("/tmp/other")
 
         with (
-            mock.patch("os.getcwd", return_value=str(other_dir)),
+            mock.patch("pathlib.Path.cwd", return_value=other_dir),
             mock.patch.dict("os.environ", {}, clear=True),
             mock.patch("pathlib.Path.home", return_value=env.home),
         ):
@@ -63,7 +78,7 @@ class TestFindRepository:
         dotf_toml.unlink()
 
         with (
-            mock.patch("os.getcwd", return_value=str(other_dir)),
+            mock.patch("pathlib.Path.cwd", return_value=other_dir),
             mock.patch.dict("os.environ", {}, clear=True),
             mock.patch("pathlib.Path.home", return_value=env.home),
         ):
@@ -75,7 +90,7 @@ class TestFindRepository:
     def test_env_var_dir_not_exists(self, env: DotfTestEnv) -> None:
         """Error when DOTFILES_REPOSITORY points to non-existent directory."""
         with (
-            mock.patch("os.getcwd", return_value=str(env.home)),
+            mock.patch("pathlib.Path.cwd", return_value=env.home),
             mock.patch.dict("os.environ", {"DOTFILES_REPOSITORY": "/nonexistent/path"}),
         ):
             with pytest.raises(RepositoryNotFoundError) as exc_info:
@@ -88,7 +103,7 @@ class TestFindRepository:
         empty_dir = env.create_dir("/other/empty")
 
         with (
-            mock.patch("os.getcwd", return_value=str(env.home)),
+            mock.patch("pathlib.Path.cwd", return_value=env.home),
             mock.patch.dict("os.environ", {"DOTFILES_REPOSITORY": str(empty_dir)}),
         ):
             with pytest.raises(RepositoryNotFoundError) as exc_info:
@@ -106,7 +121,7 @@ class TestFindRepository:
         shutil.rmtree(str(env.repo))
 
         with (
-            mock.patch("os.getcwd", return_value=str(other_dir)),
+            mock.patch("pathlib.Path.cwd", return_value=other_dir),
             mock.patch.dict("os.environ", {}, clear=True),
             mock.patch("pathlib.Path.home", return_value=env.home),
         ):

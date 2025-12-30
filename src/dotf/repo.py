@@ -10,6 +10,7 @@ import tomlkit
 from tomlkit.exceptions import TOMLKitError
 
 from dotf.exitcodes import ExitCode
+from dotf.paths import sanitize_name
 
 
 class RepositoryError(Exception):
@@ -127,9 +128,6 @@ def get_host_file_path(repo: Path, hostname: str, username: str) -> Path:
     Returns:
         Path to the host file (may not exist yet).
     """
-    # Import here to avoid circular imports
-    from dotf.paths import sanitize_name
-
     safe_hostname = sanitize_name(hostname)
     safe_username = sanitize_name(username)
     filename = f"{safe_hostname}.{safe_username}.toml"

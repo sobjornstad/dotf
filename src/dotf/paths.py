@@ -53,6 +53,10 @@ def sanitize_name(name: str) -> str:
 def expand_path(path_str: str) -> str:
     """Expand ~ and environment variables in a path string.
 
+    Tilde expansion:
+    - ~ expands to the current user's home directory
+    - Note: ~username syntax is not supported (only current user)
+
     Environment variable expansion:
     - $VAR expands to the value of $VAR (or empty string if unset)
     - Variable names consist of characters up to the first space or

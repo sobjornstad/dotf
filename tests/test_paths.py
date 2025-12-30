@@ -295,3 +295,24 @@ class TestFindDotfileLocations:
         locations = find_dotfile_locations("vim", env.home)
 
         assert locations == [vim_dir]
+
+    def test_finds_broken_symlink_in_home(self, env: DotfTestEnv) -> None:
+        """Finds broken symlink in home directory (target doesn't exist)."""
+        # Create a symlink pointing to a non-existent target
+        broken_link = env.home / ".bashrc"
+        env._fs.create_symlink(str(broken_link), "/nonexistent/target")
+
+        locations = find_dotfile_locations("bashrc", env.home)
+
+        # Should find the broken symlink (exists() is False but is_symlink() is True)
+        assert locations == [broken_link]
+
+    def test_finds_broken_symlink_in_config_subdir(self, env: DotfTestEnv) -> None:
+        """Finds broken symlink in ~/.config/app/ subdirectory."""
+        config_dir = env.create_dir(env.home / ".config" / "nvim")
+        broken_link = config_dir / "init.lua"
+        env._fs.create_symlink(str(broken_link), "/nonexistent/target")
+
+        locations = find_dotfile_locations("init.lua", env.home)
+
+        assert locations == [broken_link]
