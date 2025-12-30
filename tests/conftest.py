@@ -39,7 +39,7 @@ class DotfTestEnv:
         self._fs.create_dir(str(self.repo / "_hosts"))
 
     def create_file(self, path: str | Path, content: str = "") -> Path:
-        """Create a file in the fake filesystem.
+        """Create or overwrite a file in the fake filesystem.
 
         Args:
             path: Path to the file (can be relative to home or absolute).
@@ -49,11 +49,19 @@ class DotfTestEnv:
             The absolute path to the created file.
         """
         abs_path = self._resolve_path(path)
-        self._fs.create_file(str(abs_path), contents=content)
+        # Remove existing file if present
+        if abs_path.exists() and not abs_path.is_dir():
+            abs_path.unlink()
+        if not abs_path.exists():
+            self._fs.create_file(str(abs_path), contents=content)
+        else:
+            abs_path.write_text(content)
         return abs_path
 
     def create_dir(self, path: str | Path) -> Path:
         """Create a directory in the fake filesystem.
+
+        If the directory already exists, return it without error.
 
         Args:
             path: Path to the directory (can be relative to home or absolute).
@@ -62,7 +70,8 @@ class DotfTestEnv:
             The absolute path to the created directory.
         """
         abs_path = self._resolve_path(path)
-        self._fs.create_dir(str(abs_path))
+        if not abs_path.exists():
+            self._fs.create_dir(str(abs_path))
         return abs_path
 
     def create_symlink(self, link: str | Path, target: str | Path) -> Path:
