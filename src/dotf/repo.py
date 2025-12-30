@@ -159,3 +159,25 @@ def list_dotfiles(repo: Path) -> list[str]:
         dotfiles.append(name)
 
     return sorted(dotfiles)
+
+
+def get_missing_expected_paths(
+    expected_paths: set[str],
+    installed_paths: dict[str, str],
+    silenced_paths: set[str],
+) -> list[str]:
+    """Get expected_paths that are not installed or silenced.
+
+    Args:
+        expected_paths: Set of expected dotfile names from _dotf.toml.
+        installed_paths: Dict of installed dotfile mappings from host file.
+        silenced_paths: Set of silenced dotfile names from host file.
+
+    Returns:
+        Sorted list of missing expected path names.
+    """
+    missing = []
+    for expected in sorted(expected_paths):
+        if expected not in installed_paths and expected not in silenced_paths:
+            missing.append(expected)
+    return missing

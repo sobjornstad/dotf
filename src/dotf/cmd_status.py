@@ -16,7 +16,9 @@ from dotf.repo import (
     RepositoryError,
     find_repository,
     get_host_file_path,
+    get_missing_expected_paths,
     list_dotfiles,
+    load_repo_config,
 )
 
 if TYPE_CHECKING:
@@ -30,6 +32,12 @@ class DotfileStatus:
     CONFLICT = "Conflict"
     MISSING = "Missing "  # Extra space for alignment
     NOT_USED = "Not Used"
+    EXPECTED = "Expected"
+
+    # ANSI color codes
+    GREEN = "\033[32m"
+    RED = "\033[31m"
+    RESET = "\033[0m"
 
     def __init__(
         self,
@@ -62,20 +70,23 @@ class DotfileStatus:
         """
         if self.status == self.DEPLOYED:
             # [Deployed] bashrc == ~/.bashrc
-            return f"[{self.status}] {self.dotfile_name} == {self.target_path}"
+            return f"{self.GREEN}[{self.status}]{self.RESET} {self.dotfile_name} == {self.target_path}"
         elif self.status == self.CONFLICT:
             # [Conflict] vimrc != ~/.vimrc (conflicting file, install requested)
             # [Conflict] vimrc != ~/.vimrc (conflicting file, install not requested)
             install_status = (
                 "install requested" if self.in_host_file else "install not requested"
             )
-            return f"[{self.status}] {self.dotfile_name} != {self.target_path} (conflicting file, {install_status})"
+            return f"{self.RED}[{self.status}]{self.RESET} {self.dotfile_name} != {self.target_path} (conflicting file, {install_status})"
         elif self.status == self.MISSING:
             # [Missing ] vimrc ?? (not in filesystem, install requested)
-            return f"[{self.status}] {self.dotfile_name} ?? (not in filesystem, install requested)"
+            return f"{self.RED}[{self.status}]{self.RESET} {self.dotfile_name} ?? (not in filesystem, install requested)"
+        elif self.status == self.EXPECTED:
+            # [Expected] vimrc (not in host file)
+            return f"{self.RED}[{self.status}]{self.RESET} {self.dotfile_name} (not in host file)"
         else:  # NOT_USED
             # [Not Used] vimrc
-            return f"[{self.status}] {self.dotfile_name}"
+            return f"{self.RED}[{self.status}]{self.RESET} {self.dotfile_name}"
 
 
 def _is_symlink_to_repo_dotfile(
@@ -232,7 +243,7 @@ def cmd_status(args: Namespace) -> int:
     if not host_file_path.exists():
         error(
             f"no host file for {hostname} and {username}; "
-            f"create one in '_hosts'"
+            f"create '{host_file_path.name}' in '_hosts' or run 'dotf freeze'"
         )
         return ExitCode.HOST_FILE_NOT_FOUND
 
@@ -244,6 +255,16 @@ def cmd_status(args: Namespace) -> int:
         return ExitCode.CONFIG_PARSE_ERROR
 
     installed_paths = host_file.installed_paths
+    silenced_paths = set(host_file.silenced_paths)
+
+    # Load repo config for expected_paths
+    try:
+        repo_config = load_repo_config(repo)
+    except RepositoryError as e:
+        error(str(e))
+        return e.exit_code
+
+    expected_paths = set(repo_config.get("expected_paths", []))
 
     # Use expanduser to get home directory
     home = Path(os.path.expanduser("~"))
@@ -285,6 +306,21 @@ def cmd_status(args: Namespace) -> int:
         # Track if there are any issues
         if status.status in (DotfileStatus.CONFLICT, DotfileStatus.MISSING):
             has_issues = True
+
+    # Add [Expected] entries for expected_paths not in host file
+    # Only show [Expected] for paths that exist in the repo
+    all_dotfiles_set = set(all_dotfiles)
+    for expected in get_missing_expected_paths(
+        expected_paths, installed_paths, silenced_paths
+    ):
+        if expected in all_dotfiles_set:
+            statuses.append(
+                DotfileStatus(expected, DotfileStatus.EXPECTED, in_host_file=False)
+            )
+            has_issues = True
+
+    # Sort statuses by dotfile name for consistent output
+    statuses.sort(key=lambda s: s.dotfile_name)
 
     # Output statuses (status always produces output)
     for status in statuses:

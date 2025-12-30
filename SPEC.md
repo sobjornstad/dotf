@@ -91,7 +91,7 @@ In the root of the dotfiles repository is a `_dotf.toml` file containing global 
 expected_paths = ["bashrc", "vimrc"]
 ```
 
-If present, `expected_paths` contains a list of files that are expected to be installed on all systems. These may be either placed in installed_paths or silenced_paths. If they’re not in either for a given host, a warning will be printed on `dotf deploy`.
+If present, `expected_paths` contains a list of files that are expected to be installed on all systems. These may be either placed in installed_paths or silenced_paths. If they’re not in either for a given host, a warning will be printed on `dotf deploy` and `dotf status`.
 
 expected_paths may be empty or unset.
 
@@ -314,6 +314,9 @@ If ~/.vimrc does not exist and vimrc is not an installed_file in the host file:
     If -a is not supplied, ignore this path and don't print anything.
     If it is, show:
         [Not Used] vimrc
+
+If vimrc is in expected_paths but is not in the host file:
+    [Expected] vimrc (not in host file)
 
 For cases where the dotfile is not in installed_files, follow the same search algorithm as used in `dotf freeze` to look for matching files in the .config directories as well as directly in ~.
 

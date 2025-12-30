@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 import pytest
@@ -10,6 +11,11 @@ from dotf.exitcodes import ExitCode
 
 if TYPE_CHECKING:
     from tests.conftest import DotfTestEnv
+
+
+def strip_ansi(text: str) -> str:
+    """Strip ANSI escape codes from text."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 class TestStatusDeployed:
@@ -29,7 +35,7 @@ class TestStatusDeployed:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
         assert stderr == ""
 
     def test_status_deployed_in_config_dir(self, env: DotfTestEnv) -> None:
@@ -45,7 +51,7 @@ class TestStatusDeployed:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] nvim == ~/.config/nvim" in stdout
+        assert "[Deployed] nvim == ~/.config/nvim" in strip_ansi(stdout)
 
     def test_status_multiple_deployed(self, env: DotfTestEnv) -> None:
         """Multiple deployed dotfiles all show as Deployed."""
@@ -69,9 +75,9 @@ class TestStatusDeployed:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
-        assert "[Deployed] vimrc == ~/.vimrc" in stdout
-        assert "[Deployed] zshrc == ~/.zshrc" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Deployed] vimrc == ~/.vimrc" in strip_ansi(stdout)
+        assert "[Deployed] zshrc == ~/.zshrc" in strip_ansi(stdout)
 
     def test_status_directory_dotfile_deployed(self, env: DotfTestEnv) -> None:
         """Directory dotfile shows as Deployed when correctly linked."""
@@ -86,7 +92,7 @@ class TestStatusDeployed:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] nvim == ~/.config/nvim" in stdout
+        assert "[Deployed] nvim == ~/.config/nvim" in strip_ansi(stdout)
 
 
 class TestStatusConflict:
@@ -104,7 +110,7 @@ class TestStatusConflict:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Conflict] bashrc != ~/.bashrc (conflicting file, install requested)" in stdout
+        assert "[Conflict] bashrc != ~/.bashrc (conflicting file, install requested)" in strip_ansi(stdout)
 
     def test_status_conflict_regular_file_not_installed(self, env: DotfTestEnv) -> None:
         """Regular file exists at standard location but not in host file."""
@@ -121,8 +127,8 @@ class TestStatusConflict:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Conflict] bashrc != ~/.bashrc (conflicting file, install not requested)" in stdout
-        assert "[Deployed] vimrc == ~/.vimrc" in stdout
+        assert "[Conflict] bashrc != ~/.bashrc (conflicting file, install not requested)" in strip_ansi(stdout)
+        assert "[Deployed] vimrc == ~/.vimrc" in strip_ansi(stdout)
 
     def test_status_conflict_wrong_symlink(self, env: DotfTestEnv) -> None:
         """Symlink exists but points to wrong target."""
@@ -137,7 +143,7 @@ class TestStatusConflict:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Conflict] bashrc != ~/.bashrc (conflicting file, install requested)" in stdout
+        assert "[Conflict] bashrc != ~/.bashrc (conflicting file, install requested)" in strip_ansi(stdout)
 
     def test_status_broken_symlink_in_host_file(self, env: DotfTestEnv) -> None:
         """Broken symlink (points to nothing) shows as Conflict."""
@@ -163,7 +169,7 @@ class TestStatusConflict:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Conflict] bashrc != ~/.bashrc" in stdout
+        assert "[Conflict] bashrc != ~/.bashrc" in strip_ansi(stdout)
 
     def test_status_conflict_in_config_search(self, env: DotfTestEnv) -> None:
         """Conflict found via .config/* search (not in host file)."""
@@ -181,7 +187,7 @@ class TestStatusConflict:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Conflict] nvim != ~/.config/something/nvim (conflicting file, install not requested)" in stdout
+        assert "[Conflict] nvim != ~/.config/something/nvim (conflicting file, install not requested)" in strip_ansi(stdout)
 
 
 class TestStatusMissing:
@@ -197,7 +203,7 @@ class TestStatusMissing:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Missing ] bashrc ?? (not in filesystem, install requested)" in stdout
+        assert "[Missing ] bashrc ?? (not in filesystem, install requested)" in strip_ansi(stdout)
 
     def test_status_missing_parent_dir_exists(self, env: DotfTestEnv) -> None:
         """Missing even when parent directory exists."""
@@ -212,7 +218,7 @@ class TestStatusMissing:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Missing ] nvim ?? (not in filesystem, install requested)" in stdout
+        assert "[Missing ] nvim ?? (not in filesystem, install requested)" in strip_ansi(stdout)
 
 
 class TestStatusNotUsed:
@@ -247,8 +253,8 @@ class TestStatusNotUsed:
         exit_code, stdout, stderr = env.run_dotf("status", "-a", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
-        assert "[Not Used] vimrc" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Not Used] vimrc" in strip_ansi(stdout)
 
     def test_status_all_not_used(self, env: DotfTestEnv) -> None:
         """Multiple not used dotfiles all shown with -a."""
@@ -263,9 +269,9 @@ class TestStatusNotUsed:
         exit_code, stdout, stderr = env.run_dotf("status", "-a", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
-        assert "[Not Used] vimrc" in stdout
-        assert "[Not Used] zshrc" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Not Used] vimrc" in strip_ansi(stdout)
+        assert "[Not Used] zshrc" in strip_ansi(stdout)
 
     def test_status_all_flag_long_form(self, env: DotfTestEnv) -> None:
         """--all flag works the same as -a."""
@@ -278,7 +284,7 @@ class TestStatusNotUsed:
         exit_code, stdout, stderr = env.run_dotf("status", "--all", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Not Used] vimrc" in stdout
+        assert "[Not Used] vimrc" in strip_ansi(stdout)
 
 
 class TestStatusFiltering:
@@ -352,7 +358,7 @@ class TestStatusFiltering:
         )
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Not Used] vimrc" in stdout
+        assert "[Not Used] vimrc" in strip_ansi(stdout)
 
 
 class TestStatusErrors:
@@ -367,7 +373,7 @@ class TestStatusErrors:
 
         assert exit_code == ExitCode.HOST_FILE_NOT_FOUND
         assert "no host file for testhost and testuser" in stderr
-        assert "create one in '_hosts'" in stderr
+        assert "in '_hosts'" in stderr
 
     def test_status_repo_not_found(self, env: DotfTestEnv) -> None:
         """No repository returns REPO_NOT_FOUND."""
@@ -426,10 +432,10 @@ class TestStatusMixedStatuses:
         exit_code, stdout, stderr = env.run_dotf("status", "-a", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
-        assert "[Conflict] vimrc != ~/.vimrc (conflicting file, install requested)" in stdout
-        assert "[Missing ] zshrc ?? (not in filesystem, install requested)" in stdout
-        assert "[Not Used] tmux" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Conflict] vimrc != ~/.vimrc (conflicting file, install requested)" in strip_ansi(stdout)
+        assert "[Missing ] zshrc ?? (not in filesystem, install requested)" in strip_ansi(stdout)
+        assert "[Not Used] tmux" in strip_ansi(stdout)
 
     def test_status_with_warnings_no_success(self, env: DotfTestEnv) -> None:
         """Status with only conflicts returns SUCCESS_WITH_WARNINGS."""
@@ -465,8 +471,8 @@ class TestStatusSearchAlgorithm:
 
         # Both should be shown as deployed
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
-        assert "[Deployed] vimrc == ~/.vimrc" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Deployed] vimrc == ~/.vimrc" in strip_ansi(stdout)
 
     def test_status_finds_in_config_subdir(self, env: DotfTestEnv) -> None:
         """Finds dotfile at ~/.config/*/DOTFILE_NAME (not in host file)."""
@@ -484,8 +490,8 @@ class TestStatusSearchAlgorithm:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
-        assert "[Deployed] nvim == ~/.config/nvim_dir/nvim" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Deployed] nvim == ~/.config/nvim_dir/nvim" in strip_ansi(stdout)
 
     def test_status_finds_directly_in_config(self, env: DotfTestEnv) -> None:
         """Finds dotfile at ~/.config/DOTFILE_NAME (not in host file)."""
@@ -503,8 +509,134 @@ class TestStatusSearchAlgorithm:
         exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
 
         assert exit_code == ExitCode.SUCCESS
-        assert "[Deployed] bashrc == ~/.bashrc" in stdout
-        assert "[Deployed] starship == ~/.config/starship" in stdout
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Deployed] starship == ~/.config/starship" in strip_ansi(stdout)
+
+
+class TestStatusExpected:
+    """Tests for expected status (expected_paths not in host file)."""
+
+    def test_status_expected_not_in_host_file(self, env: DotfTestEnv) -> None:
+        """Expected path not in host file shows [Expected]."""
+        env.create_file(env.repo / "bashrc", "# bash\n")
+        env.create_file(env.repo / "vimrc", "# vim\n")
+
+        # Set vimrc as expected in _dotf.toml
+        env.create_dotf_toml(expected_paths=["vimrc"])
+
+        # Only bashrc in host file
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Expected] vimrc (not in host file)" in strip_ansi(stdout)
+
+    def test_status_expected_in_installed_paths(self, env: DotfTestEnv) -> None:
+        """Expected path in installed_paths shows normal status, not [Expected]."""
+        env.create_file(env.repo / "bashrc", "# bash\n")
+        env.create_file(env.repo / "vimrc", "# vim\n")
+
+        # Set both as expected
+        env.create_dotf_toml(expected_paths=["bashrc", "vimrc"])
+
+        # Both in host file
+        env.create_host_file(
+            "testhost", "testuser",
+            {"bashrc": "~/.bashrc", "vimrc": "~/.vimrc"},
+        )
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+        env.create_symlink("~/.vimrc", env.repo / "vimrc")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Deployed] vimrc == ~/.vimrc" in strip_ansi(stdout)
+        assert "[Expected]" not in strip_ansi(stdout)
+
+    def test_status_expected_in_silenced_paths(self, env: DotfTestEnv) -> None:
+        """Expected path in silenced_paths doesn't show [Expected]."""
+        env.create_file(env.repo / "bashrc", "# bash\n")
+        env.create_file(env.repo / "vimrc", "# vim\n")
+
+        # Set vimrc as expected
+        env.create_dotf_toml(expected_paths=["vimrc"])
+
+        # bashrc installed, vimrc silenced
+        env.create_host_file(
+            "testhost", "testuser",
+            {"bashrc": "~/.bashrc"},
+            silenced_paths=["vimrc"],
+        )
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Expected]" not in strip_ansi(stdout)
+        assert "vimrc" not in strip_ansi(stdout)  # silenced, not expected
+
+    def test_status_expected_multiple(self, env: DotfTestEnv) -> None:
+        """Multiple expected paths with various combinations."""
+        env.create_file(env.repo / "bashrc", "# bash\n")
+        env.create_file(env.repo / "vimrc", "# vim\n")
+        env.create_file(env.repo / "zshrc", "# zsh\n")
+        env.create_file(env.repo / "tmux", "# tmux\n")
+
+        # Set bashrc, vimrc, zshrc as expected
+        env.create_dotf_toml(expected_paths=["bashrc", "vimrc", "zshrc"])
+
+        # bashrc installed, vimrc silenced, zshrc not mentioned
+        env.create_host_file(
+            "testhost", "testuser",
+            {"bashrc": "~/.bashrc"},
+            silenced_paths=["vimrc"],
+        )
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Expected] zshrc (not in host file)" in strip_ansi(stdout)
+        # vimrc is silenced, so no [Expected]
+        assert "[Expected] vimrc" not in strip_ansi(stdout)
+        # tmux not expected, so no [Expected]
+        assert "[Expected] tmux" not in strip_ansi(stdout)
+
+    def test_status_expected_not_in_repo(self, env: DotfTestEnv) -> None:
+        """Expected path that doesn't exist in repo is ignored."""
+        env.create_file(env.repo / "bashrc", "# bash\n")
+
+        # Set nonexistent as expected
+        env.create_dotf_toml(expected_paths=["nonexistent"])
+
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        # Should succeed without showing [Expected] for nonexistent path
+        assert exit_code == ExitCode.SUCCESS
+        assert "[Deployed] bashrc == ~/.bashrc" in strip_ansi(stdout)
+        assert "[Expected]" not in strip_ansi(stdout)
+
+    def test_status_expected_returns_warning(self, env: DotfTestEnv) -> None:
+        """Status with [Expected] entries returns SUCCESS_WITH_WARNINGS."""
+        env.create_file(env.repo / "bashrc", "# bash\n")
+        env.create_file(env.repo / "vimrc", "# vim\n")
+
+        env.create_dotf_toml(expected_paths=["vimrc"])
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
 
 
 class TestStatusOutput:

@@ -91,7 +91,7 @@ def cmd_use(args: Namespace) -> int:
         # Check if host file exists (required for use command)
         hosts_dir = repo / "_hosts"
         if not hosts_dir.exists() or not host_file_path.exists():
-            error(f"no host file for {hostname} and {username}; create one in '_hosts'")
+            error(f"no host file for {hostname} and {username}; create '{host_file_name}' in '_hosts'")
             return ExitCode.HOST_FILE_NOT_FOUND
 
         # Determine target path

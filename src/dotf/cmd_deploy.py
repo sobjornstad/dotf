@@ -19,6 +19,7 @@ from dotf.repo import (
     RepositoryError,
     find_repository,
     get_host_file_path,
+    get_missing_expected_paths,
     load_repo_config,
 )
 
@@ -264,12 +265,13 @@ def cmd_deploy(args: Namespace) -> int:
                 return exit_code
 
         # Check for missing expected_paths
-        for expected in sorted(expected_paths):
-            if expected not in installed_paths and expected not in silenced_paths:
-                warning(
-                    f"expected_path {expected} not listed as installed or "
-                    f"silenced in _hosts/{host_file_path.name}"
-                )
+        for expected in get_missing_expected_paths(
+            expected_paths, installed_paths, silenced_paths
+        ):
+            warning(
+                f"expected_path {expected} not listed as installed or "
+                f"silenced in _hosts/{host_file_path.name}"
+            )
 
         if ctx.has_warnings:
             return ExitCode.SUCCESS_WITH_WARNINGS

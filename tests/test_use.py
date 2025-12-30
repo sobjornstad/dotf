@@ -119,7 +119,7 @@ class TestUseErrors:
 
         assert exit_code == ExitCode.HOST_FILE_NOT_FOUND
         assert "no host file for testhost and testuser" in stderr
-        assert "create one in '_hosts'" in stderr
+        assert "in '_hosts'" in stderr
 
     def test_use_hosts_dir_not_found(self, env: DotfTestEnv) -> None:
         """Using when _hosts directory doesn't exist returns HOST_FILE_NOT_FOUND."""
