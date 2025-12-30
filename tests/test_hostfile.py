@@ -447,3 +447,268 @@ silenced_paths = []
         host_file = HostFile.load(host_file_path)
 
         assert host_file.silenced_paths == []
+
+    def test_load_non_list_silenced_paths(self, env: DotfTestEnv) -> None:
+        """Non-list silenced_paths value should be treated as empty."""
+        content = """\
+[installed_paths]
+bashrc = "~/.bashrc"
+
+[global]
+silenced_paths = "not_a_list"
+"""
+        host_file_path = env.create_file(
+            env.repo / "_hosts" / "testhost.testuser.toml",
+            content,
+        )
+
+        host_file = HostFile.load(host_file_path)
+
+        # Non-list is treated as empty
+        assert host_file.silenced_paths == []
+
+
+class TestHostFileDuplicateHandling:
+    """Tests for duplicate key handling."""
+
+    def test_add_duplicate_installed_path_raises(self, env: DotfTestEnv) -> None:
+        """Adding a duplicate installed_path key should raise an error."""
+        host_file = HostFile.create(installed_paths={"bashrc": "~/.bashrc"})
+
+        with pytest.raises(HostFileValidationError) as exc_info:
+            host_file.add_installed_path("bashrc", "~/.other-bashrc")
+
+        assert "already exists in installed_paths" in str(exc_info.value)
+
+    def test_add_duplicate_silenced_path_appends(self, env: DotfTestEnv) -> None:
+        """Adding a duplicate silenced_path appends to list (tomlkit behavior)."""
+        host_file = HostFile.create(
+            installed_paths={"bashrc": "~/.bashrc"},
+            silenced_paths=["vimrc"],
+        )
+
+        # Adding same path again - this is allowed since it's a list
+        host_file.add_silenced_path("vimrc")
+
+        # The list now has duplicates (caller's responsibility to check)
+        assert host_file.silenced_paths == ["vimrc", "vimrc"]
+
+
+class TestHostFileGlobalSectionWithOtherKeys:
+    """Tests for global section containing other keys."""
+
+    def test_add_silenced_path_preserves_other_global_keys(
+        self, env: DotfTestEnv
+    ) -> None:
+        """Adding silenced_path should preserve other keys in global section."""
+        content = """\
+[installed_paths]
+bashrc = "~/.bashrc"
+
+[global]
+some_other_key = "value"
+another_key = 42
+"""
+        host_file_path = env.create_file(
+            env.repo / "_hosts" / "testhost.testuser.toml",
+            content,
+        )
+
+        host_file = HostFile.load(host_file_path)
+        host_file.add_silenced_path("vimrc")
+        host_file.save(host_file_path)
+
+        saved_content = env.read_file(host_file_path)
+
+        # Other keys should be preserved
+        assert 'some_other_key = "value"' in saved_content
+        assert "another_key = 42" in saved_content
+        # New key should be added
+        assert "silenced_paths" in saved_content
+        assert "vimrc" in saved_content
+
+
+class TestHostFileSilencedPathValidation:
+    """Tests for silenced_path validation (added per code review)."""
+
+    def test_add_silenced_path_underscore_raises(self, env: DotfTestEnv) -> None:
+        """Adding silenced_path starting with _ should raise."""
+        host_file = HostFile.create(installed_paths={"bashrc": "~/.bashrc"})
+
+        with pytest.raises(HostFileValidationError) as exc_info:
+            host_file.add_silenced_path("_private")
+
+        assert "may not begin with . or _" in str(exc_info.value)
+
+    def test_add_silenced_path_dot_raises(self, env: DotfTestEnv) -> None:
+        """Adding silenced_path starting with . should raise."""
+        host_file = HostFile.create(installed_paths={"bashrc": "~/.bashrc"})
+
+        with pytest.raises(HostFileValidationError) as exc_info:
+            host_file.add_silenced_path(".hidden")
+
+        assert "may not begin with . or _" in str(exc_info.value)
+
+
+class TestHostFileAddInstalledPathOrdering:
+    """Tests for proper ordering of added entries."""
+
+    def test_add_installed_path_appears_at_end(self, env: DotfTestEnv) -> None:
+        """Added entries should appear at the end of the section."""
+        content = """\
+[installed_paths]
+alpha = "~/.alpha"
+beta = "~/.beta"
+gamma = "~/.gamma"
+"""
+        host_file_path = env.create_file(
+            env.repo / "_hosts" / "testhost.testuser.toml",
+            content,
+        )
+
+        host_file = HostFile.load(host_file_path)
+        host_file.add_installed_path("zeta", "~/.zeta")
+        host_file.save(host_file_path)
+
+        saved_content = env.read_file(host_file_path)
+
+        # Find positions of all entries
+        alpha_pos = saved_content.index("alpha")
+        beta_pos = saved_content.index("beta")
+        gamma_pos = saved_content.index("gamma")
+        zeta_pos = saved_content.index("zeta")
+
+        # zeta should come after all original entries
+        assert alpha_pos < beta_pos < gamma_pos < zeta_pos
+
+
+class TestHostFileComplexRoundtrip:
+    """Tests for roundtrip with complex file structures."""
+
+    def test_roundtrip_complex_structure(self, env: DotfTestEnv) -> None:
+        """Complex file with multiple sections and formatting should roundtrip."""
+        content = """\
+# Main configuration file
+# Created by dotf
+
+[installed_paths]
+# Shell configuration
+bashrc = "~/.bashrc"
+"bash_profile" = "~/.bash_profile"
+
+# Editor configuration
+vimrc = "~/.vimrc"
+"nvim/init.vim" = "~/.config/nvim/init.vim"
+
+[global]
+# Paths that are silenced on this host
+silenced_paths = [
+    "zshrc",
+    "tmux.conf",
+]
+"""
+        host_file_path = env.create_file(
+            env.repo / "_hosts" / "testhost.testuser.toml",
+            content,
+        )
+
+        host_file = HostFile.load(host_file_path)
+        host_file.add_installed_path("gitconfig", "~/.gitconfig")
+        host_file.save(host_file_path)
+
+        saved_content = env.read_file(host_file_path)
+
+        # Comments preserved
+        assert "# Main configuration file" in saved_content
+        assert "# Shell configuration" in saved_content
+        assert "# Editor configuration" in saved_content
+        assert "# Paths that are silenced" in saved_content
+
+        # All original entries present
+        assert "bashrc" in saved_content
+        assert "bash_profile" in saved_content
+        assert "vimrc" in saved_content
+        assert "nvim/init.vim" in saved_content
+        assert "zshrc" in saved_content
+        assert "tmux.conf" in saved_content
+
+        # New entry added
+        assert "gitconfig" in saved_content
+
+
+class TestHostFileGetTargetFromDisk:
+    """Tests for get_target on files loaded from disk."""
+
+    def test_get_target_from_loaded_file(self, env: DotfTestEnv) -> None:
+        """get_target should work correctly on files loaded from disk."""
+        content = """\
+[installed_paths]
+bashrc = "~/.bashrc"
+vimrc = "~/.vimrc"
+"tmux.conf" = "~/.tmux.conf"
+"""
+        host_file_path = env.create_file(
+            env.repo / "_hosts" / "testhost.testuser.toml",
+            content,
+        )
+
+        host_file = HostFile.load(host_file_path)
+
+        assert host_file.get_target("bashrc") == "~/.bashrc"
+        assert host_file.get_target("vimrc") == "~/.vimrc"
+        assert host_file.get_target("tmux.conf") == "~/.tmux.conf"
+        assert host_file.get_target("unknown") is None
+
+
+class TestHostFileSaveErrors:
+    """Tests for save error handling."""
+
+    def test_save_to_nonexistent_parent_raises(self, env: DotfTestEnv) -> None:
+        """Saving to a path where parent doesn't exist should raise OSError."""
+        host_file = HostFile.create(installed_paths={"bashrc": "~/.bashrc"})
+
+        nonexistent_path = env.repo / "nonexistent_dir" / "test.toml"
+
+        with pytest.raises(OSError):
+            host_file.save(nonexistent_path)
+
+
+class TestHostFileSpecialCharacters:
+    """Tests for dotfile names with special characters."""
+
+    def test_key_with_space(self, env: DotfTestEnv) -> None:
+        """Keys with spaces should be handled correctly."""
+        content = """\
+[installed_paths]
+"my config" = "~/.my config"
+"""
+        host_file_path = env.create_file(
+            env.repo / "_hosts" / "testhost.testuser.toml",
+            content,
+        )
+
+        host_file = HostFile.load(host_file_path)
+
+        assert host_file.installed_paths == {"my config": "~/.my config"}
+
+    def test_add_key_with_space(self, env: DotfTestEnv) -> None:
+        """Adding a key with space should work."""
+        host_file = HostFile.create(installed_paths={"bashrc": "~/.bashrc"})
+        host_file.add_installed_path("my config", "~/.my config")
+
+        assert host_file.installed_paths["my config"] == "~/.my config"
+
+    def test_key_with_equals(self, env: DotfTestEnv) -> None:
+        """Keys with equals signs should be handled correctly."""
+        content = """\
+[installed_paths]
+"config=file" = "~/.config=file"
+"""
+        host_file_path = env.create_file(
+            env.repo / "_hosts" / "testhost.testuser.toml",
+            content,
+        )
+
+        host_file = HostFile.load(host_file_path)
+
+        assert host_file.installed_paths == {"config=file": "~/.config=file"}

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import tomlkit
 from tomlkit import TOMLDocument
-from tomlkit.exceptions import TOMLKitError
+from tomlkit.exceptions import KeyAlreadyPresent, TOMLKitError
 from tomlkit.items import Table
 
 from dotf.exitcodes import ExitCode
@@ -159,7 +158,7 @@ class HostFile:
             target: Target path where the symlink should be created.
 
         Raises:
-            HostFileValidationError: If the dotfile name is invalid.
+            HostFileValidationError: If the dotfile name is invalid or already exists.
         """
         # Validate the dotfile name
         if dotfile_name.startswith("_") or dotfile_name.startswith("."):
@@ -174,7 +173,12 @@ class HostFile:
 
         # Cast to Table for type safety
         if isinstance(installed_section, Table):
-            installed_section.add(dotfile_name, target)
+            try:
+                installed_section.add(dotfile_name, target)
+            except KeyAlreadyPresent:
+                raise HostFileValidationError(
+                    f"dotfile {dotfile_name} already exists in installed_paths"
+                ) from None
         else:
             # Fallback for other container types
             installed_section[dotfile_name] = target  # type: ignore[index]
@@ -184,7 +188,16 @@ class HostFile:
 
         Args:
             dotfile_name: Name of the dotfile to silence.
+
+        Raises:
+            HostFileValidationError: If the dotfile name is invalid.
         """
+        # Validate the dotfile name (same rules as installed_paths)
+        if dotfile_name.startswith("_") or dotfile_name.startswith("."):
+            raise HostFileValidationError(
+                f"dotfile names may not begin with . or _: {dotfile_name}"
+            )
+
         global_section = self._doc.get("global")
 
         if global_section is None:
