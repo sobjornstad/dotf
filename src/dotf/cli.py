@@ -274,8 +274,10 @@ def cmd_add(args: Namespace) -> int:
     """Handle the add subcommand."""
     if not validate_host_user_args(args):
         return ExitCode.INVALID_ARGS
-    print("add: not implemented")
-    return ExitCode.SUCCESS
+
+    from dotf.cmd_add import cmd_add as add_impl
+
+    return add_impl(args)
 
 
 def cmd_use(args: Namespace) -> int:

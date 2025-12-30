@@ -204,7 +204,8 @@ def test_valid_host_user_args_freeze(env: DotfTestEnv) -> None:
 def test_stub_commands_return_success(env: DotfTestEnv) -> None:
     """Test that stub commands print 'not implemented' and return SUCCESS."""
     # Commands without required positional args
-    # Note: validate is fully implemented in Stage 4, freeze in Stage 5, deploy in Stage 6
+    # Note: validate is fully implemented in Stage 4, freeze in Stage 5,
+    # deploy in Stage 6, add in Stage 7
     commands = [
         ["status"],
     ]
@@ -215,11 +216,6 @@ def test_stub_commands_return_success(env: DotfTestEnv) -> None:
         assert "not implemented" in stdout, f"Command {cmd} missing stub message"
 
     # Commands with required positional args
-    env.create_file(env.home / ".testfile", "content")
-    exit_code, stdout, stderr = env.run_dotf("add", str(env.home / ".testfile"))
-    assert exit_code == ExitCode.SUCCESS
-    assert "not implemented" in stdout
-
     exit_code, stdout, stderr = env.run_dotf("use", "testfile")
     assert exit_code == ExitCode.SUCCESS
     assert "not implemented" in stdout
