@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from dotf.exitcodes import ExitCode
 from dotf.hostfile import HostFile
 from dotf.output import error, output_context, verbose, warning
-from dotf.paths import find_dotfile_locations
+from dotf.paths import InvalidNameError, find_dotfile_locations
 from dotf.repo import (
     RepositoryError,
     find_repository,
@@ -88,7 +88,12 @@ def cmd_freeze(args: Namespace) -> int:
         username = args.username if args.username else getpass.getuser()
 
         # Check if host file already exists
-        host_file_path = get_host_file_path(repo, hostname, username)
+        try:
+            host_file_path = get_host_file_path(repo, hostname, username)
+        except InvalidNameError as e:
+            error(str(e))
+            return e.exit_code
+
         if host_file_path.exists():
             error(
                 f"cannot freeze environment to already existing host file: "
@@ -111,10 +116,11 @@ def cmd_freeze(args: Namespace) -> int:
         # Track found mappings and silenced paths
         installed_paths: dict[str, str] = {}
         frozen_dotfiles: set[str] = set()
+        # Track dotfiles that exist but aren't correct symlinks (for silenced warning)
+        exists_but_not_symlink: set[str] = set()
 
         # Use expanduser to get home directory (works with test harness patching)
         home = Path(os.path.expanduser("~"))
-        is_verbose = args.verbose
 
         # Process each dotfile
         for dotfile_name in dotfiles:
@@ -145,7 +151,7 @@ def cmd_freeze(args: Namespace) -> int:
                 display_path = _format_path_for_display(location, home)
                 installed_paths[dotfile_name] = display_path
                 frozen_dotfiles.add(dotfile_name)
-                verbose(f"frozen: {display_path} -> {dotfile_name}", is_verbose)
+                verbose(f"frozen: {display_path} -> {dotfile_name}", args.verbose)
             else:
                 # File exists but is not a symlink to the repo
                 display_path = _format_path_for_display(location, home)
@@ -153,8 +159,11 @@ def cmd_freeze(args: Namespace) -> int:
                     f"{display_path} looks like a match for {dotfile_name} "
                     f"but is not a symlink to it; not frozen"
                 )
+                exists_but_not_symlink.add(dotfile_name)
 
         # Determine silenced paths (expected_paths not frozen)
+        # Per spec: if expected path wasn't frozen, it should be silenced
+        # The warning message differs based on whether file existed but wasn't symlink
         silenced_paths: list[str] = []
         for expected in sorted(expected_paths):
             if expected not in frozen_dotfiles:

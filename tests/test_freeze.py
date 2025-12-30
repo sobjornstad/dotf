@@ -260,6 +260,41 @@ class TestFreezeExpectedPaths:
         if "global" in doc:
             assert "silenced_paths" not in doc["global"] or len(doc["global"]["silenced_paths"]) == 0
 
+    def test_not_symlink_expected_path_both_warnings(self, env: DotfTestEnv) -> None:
+        """Both warnings printed when expected path exists but isn't symlink.
+
+        Per spec: if a file exists but isn't a symlink, AND it's in expected_paths,
+        both the 'not a symlink' warning AND the 'silenced' warning should print.
+        """
+        # Create expected_paths with bashrc
+        env.create_dotf_toml(expected_paths=["bashrc"])
+
+        # Create dotfile in repo
+        env.create_file(env.repo / "bashrc", "# bash config in repo")
+
+        # Create a regular file (NOT a symlink) at ~/.bashrc
+        env.create_file("~/.bashrc", "# local bash config")
+
+        # Create another dotfile with valid symlink so freeze can succeed
+        env.create_file(env.repo / "vimrc", '" vim config')
+        env.create_symlink("~/.vimrc", env.repo / "vimrc")
+
+        exit_code, stdout, stderr = env.run_dotf("-v", "freeze")
+
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+        # Should have BOTH warnings for bashrc
+        assert "~/.bashrc looks like a match for bashrc but is not a symlink to it" in stderr
+        assert "expected file bashrc was not found in filesystem and was automatically silenced" in stderr
+        # vimrc should be frozen
+        assert "frozen: ~/.vimrc -> vimrc" in stdout
+
+        # Verify bashrc is in silenced_paths
+        host_file_path = env.repo / "_hosts" / "testhost.testuser.toml"
+        content = env.read_file(host_file_path)
+        doc = tomlkit.parse(content)
+        assert "bashrc" in doc["global"]["silenced_paths"]
+        assert "vimrc" in doc["installed_paths"]
+
 
 class TestFreezeHostFileExists:
     """Tests for host file already exists error."""
@@ -515,6 +550,32 @@ class TestFreezeHostnameSanitization:
         # File should be created with sanitized name
         host_file_path = env.repo / "_hosts" / "hostname.user.toml"
         assert env.exists(host_file_path)
+
+    def test_sanitizes_to_empty_hostname_error(self, env: DotfTestEnv) -> None:
+        """Error when hostname sanitizes to empty string."""
+        # Create dotfile and symlink
+        env.create_file(env.repo / "bashrc", "# bash config")
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "freeze", "-h", "@@@@", "-u", "user"
+        )
+
+        assert exit_code == ExitCode.EDGE_CASE
+        assert "no valid characters" in stderr
+
+    def test_sanitizes_to_empty_username_error(self, env: DotfTestEnv) -> None:
+        """Error when username sanitizes to empty string."""
+        # Create dotfile and symlink
+        env.create_file(env.repo / "bashrc", "# bash config")
+        env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "freeze", "-h", "host", "-u", "###"
+        )
+
+        assert exit_code == ExitCode.EDGE_CASE
+        assert "no valid characters" in stderr
 
 
 class TestFreezeSearchPriority:
