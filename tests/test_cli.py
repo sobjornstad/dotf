@@ -189,20 +189,23 @@ def test_invalid_host_user_args_add(env: DotfTestEnv) -> None:
 
 def test_valid_host_user_args_freeze(env: DotfTestEnv) -> None:
     """Test that -h with -u works for freeze."""
+    # Create a dotfile and symlink for freeze to find
+    env.create_file(env.repo / "bashrc", "# bash config")
+    env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
     exit_code, stdout, stderr = env.run_dotf(
         "freeze", "-h", "myhost", "-u", "myuser"
     )
 
-    # Should succeed (stub returns SUCCESS)
+    # Should succeed with a valid symlink to freeze
     assert exit_code == ExitCode.SUCCESS
 
 
 def test_stub_commands_return_success(env: DotfTestEnv) -> None:
     """Test that stub commands print 'not implemented' and return SUCCESS."""
     # Commands without required positional args
-    # Note: validate is fully implemented in Stage 4, so not included here
+    # Note: validate is fully implemented in Stage 4, freeze in Stage 5
     commands = [
-        ["freeze"],
         ["deploy"],
         ["status"],
     ]

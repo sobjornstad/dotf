@@ -180,6 +180,9 @@ class DotfTestEnv:
             mock.patch("sys.stderr", stderr_capture),
             mock.patch("os.path.expanduser", self._fake_expanduser),
             mock.patch("os.getcwd", return_value=working_dir),
+            # Patch hostname/username at module level for cmd_freeze
+            mock.patch("dotf.cmd_freeze.socket.gethostname", return_value="testhost"),
+            mock.patch("dotf.cmd_freeze.getpass.getuser", return_value="testuser"),
         ):
             exit_code = main(list(args))
 

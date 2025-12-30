@@ -257,8 +257,10 @@ def cmd_freeze(args: Namespace) -> int:
     """Handle the freeze subcommand."""
     if not validate_host_user_args(args):
         return ExitCode.INVALID_ARGS
-    print("freeze: not implemented")
-    return ExitCode.SUCCESS
+
+    from dotf.cmd_freeze import cmd_freeze as freeze_impl
+
+    return freeze_impl(args)
 
 
 def cmd_deploy(args: Namespace) -> int:
