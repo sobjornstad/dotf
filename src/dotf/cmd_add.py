@@ -85,10 +85,11 @@ def _find_relative_symlinks_outside_dir(directory: Path) -> list[Path]:
     problematic: list[Path] = []
     dir_resolved = directory.resolve()
 
-    for root, _, files in os.walk(directory):
+    for root, dirs, files in os.walk(directory):
         root_path = Path(root)
-        # Check all entries in this directory
-        for entry in root_path.iterdir():
+        # Check all entries (both files and directories can be symlinks)
+        for name in dirs + files:
+            entry = root_path / name
             if entry.is_symlink():
                 link_target = entry.readlink()
                 # Only check relative symlinks
@@ -202,8 +203,19 @@ def cmd_add(args: Namespace) -> int:
         # Check if dotfile already exists in repository
         dest_path = repo / dotfile_name
         if dest_path.exists():
-            error(f"{dotfile_name} already exists in repository")
-            return ExitCode.PATH_EXISTS
+            error(f"{dotfile_name} already exists in the dotfiles repository; not adding")
+            return ExitCode.ALREADY_CONFIGURED
+
+        # Check if dotfile is already configured in host file
+        if host_file_path.exists():
+            try:
+                existing_host_file = HostFile.load(host_file_path)
+                if dotfile_name in existing_host_file.installed_paths:
+                    error(f"{dotfile_name} already exists in the dotfiles repository; not adding")
+                    return ExitCode.ALREADY_CONFIGURED
+            except (HostFileParseError, HostFileValidationError):
+                # If we can't parse the host file, we'll catch this later when editing
+                pass
 
         # Check for case-only collisions
         existing_dotfiles = list_dotfiles(repo)

@@ -144,7 +144,7 @@ class TestAddErrors:
         assert "does not exist" in stderr
 
     def test_add_dotfile_already_exists(self, env: DotfTestEnv) -> None:
-        """Adding a file when dotfile name exists returns PATH_EXISTS."""
+        """Adding a file when dotfile name exists returns ALREADY_CONFIGURED."""
         # Create existing dotfile in repo
         env.create_file(env.repo / "bashrc", "existing config")
 
@@ -155,8 +155,8 @@ class TestAddErrors:
             "add", str(source), cwd=env.repo
         )
 
-        assert exit_code == ExitCode.PATH_EXISTS
-        assert "bashrc already exists in repository" in stderr
+        assert exit_code == ExitCode.ALREADY_CONFIGURED
+        assert "bashrc already exists in the dotfiles repository; not adding" in stderr
 
         # Original file should be unchanged
         assert env.exists(source)
@@ -230,6 +230,101 @@ class TestAddErrors:
         )
 
         assert exit_code == ExitCode.REPO_NOT_FOUND
+
+    def test_add_broken_symlink_error(self, env: DotfTestEnv) -> None:
+        """Adding a broken/dangling symlink returns INVALID_SOURCE_TYPE."""
+        # Create a symlink pointing to a non-existent target
+        env.create_symlink("~/.bashrc", "~/nonexistent_target")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "add", "/home/testuser/.bashrc", cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.INVALID_SOURCE_TYPE
+        assert "is a symlink" in stderr
+        # Should mention that bashrc doesn't exist in repo
+        assert "bashrc does not exist in repository" in stderr
+
+    def test_add_dotfile_already_in_host_file(self, env: DotfTestEnv) -> None:
+        """Adding a file when dotfile is already in host file returns ALREADY_CONFIGURED."""
+        # Create host file with bashrc already mapped
+        env.create_host_file(
+            "testhost", "testuser", {"bashrc": "~/.bashrc"}
+        )
+        # Note: bashrc doesn't need to exist in repo for this test
+
+        # Try to add a different file with the same dotfile name
+        source = env.create_file("~/other_bashrc", "new config")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "add", str(source), "-d", "bashrc", cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.ALREADY_CONFIGURED
+        assert "bashrc already exists in the dotfiles repository; not adding" in stderr
+
+        # Original file should be unchanged
+        assert env.exists(source)
+        assert not env.is_symlink(source)
+
+    def test_add_dotfile_in_repo_not_in_host_file(self, env: DotfTestEnv) -> None:
+        """Adding when dotfile exists in repo but not in host file returns ALREADY_CONFIGURED."""
+        # Create a host file with a DIFFERENT dotfile
+        env.create_host_file(
+            "testhost", "testuser", {"vimrc": "~/.vimrc"}
+        )
+        env.create_file(env.repo / "vimrc", "vim config")
+
+        # Create bashrc in repo (but NOT in host file)
+        env.create_file(env.repo / "bashrc", "existing repo config")
+
+        # Try to add a file that would have the same name
+        source = env.create_file("~/.bashrc", "new config to add")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "add", str(source), cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.ALREADY_CONFIGURED
+        assert "bashrc already exists in the dotfiles repository; not adding" in stderr
+
+        # Original file should be unchanged
+        assert env.exists(source)
+        assert not env.is_symlink(source)
+        assert env.read_file(source) == "new config to add"
+
+        # Repo file should NOT have been overwritten
+        assert env.read_file(env.repo / "bashrc") == "existing repo config"
+
+    def test_add_multiple_leading_dots(self, env: DotfTestEnv) -> None:
+        """Adding a file with multiple leading dots strips all of them."""
+        source = env.create_file("~/...foo", "content")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "-v", "add", str(source), cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.SUCCESS
+        # Should strip all leading dots to get "foo"
+        assert env.exists(env.repo / "foo")
+        assert "added: ~/...foo as foo" in stdout
+
+    def test_add_from_config_location(self, env: DotfTestEnv) -> None:
+        """Adding a file from ~/.config/app/ location works correctly."""
+        # Create a config file in ~/.config/myapp/
+        env.create_dir("~/.config")
+        env.create_dir("~/.config/myapp")
+        source = env.create_file("~/.config/myapp/settings.conf", "config content")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "-v", "add", str(source), cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.SUCCESS
+        # Dotfile name should be inferred from basename
+        assert env.exists(env.repo / "settings.conf")
+        assert "added:" in stdout
+        assert "settings.conf" in stdout
 
 
 class TestAddWarnings:
