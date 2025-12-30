@@ -164,11 +164,16 @@ def test_harness_dotf_toml_exists(env: DotfTestEnv) -> None:
 
 def test_verbose_flag_propagates(env: DotfTestEnv) -> None:
     """Test that -v/--verbose flag is recognized."""
-    # Run with verbose flag - use status stub command
-    exit_code, stdout, stderr = env.run_dotf("-v", "status")
+    # Run with verbose flag - use deploy command with deployed file
+    env.create_file(env.repo / "bashrc", "# bash config\n")
+    env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+    env.create_symlink("~/.bashrc", env.repo / "bashrc")
+
+    exit_code, stdout, stderr = env.run_dotf("-v", "deploy", cwd=env.repo)
 
     assert exit_code == ExitCode.SUCCESS
-    assert "not implemented" in stdout
+    # Verbose output should mention already linked
+    assert "already linked" in stdout
 
 
 def test_invalid_host_user_args_freeze(env: DotfTestEnv) -> None:
@@ -201,19 +206,19 @@ def test_valid_host_user_args_freeze(env: DotfTestEnv) -> None:
     assert exit_code == ExitCode.SUCCESS
 
 
-def test_stub_commands_return_success(env: DotfTestEnv) -> None:
-    """Test that stub commands print 'not implemented' and return SUCCESS."""
-    # Commands without required positional args
-    # Note: validate is fully implemented in Stage 4, freeze in Stage 5,
-    # deploy in Stage 6, add in Stage 7, use in Stage 8
-    commands = [
-        ["status"],
-    ]
+def test_all_commands_implemented(env: DotfTestEnv) -> None:
+    """Test that all commands are implemented (no more stubs)."""
+    # All subcommands are now implemented (stages 1-9 complete)
+    # Create a basic setup for status to work
+    env.create_file(env.repo / "bashrc", "# bash config\n")
+    env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+    env.create_symlink("~/.bashrc", env.repo / "bashrc")
 
-    for cmd in commands:
-        exit_code, stdout, stderr = env.run_dotf(*cmd)
-        assert exit_code == ExitCode.SUCCESS, f"Command {cmd} failed"
-        assert "not implemented" in stdout, f"Command {cmd} missing stub message"
+    # Status should work with proper setup
+    exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+    assert exit_code == ExitCode.SUCCESS, "status command failed"
+    # Should not say "not implemented" anymore
+    assert "not implemented" not in stdout
 
 
 def test_harness_isolation(fake_fs: FakeFilesystem) -> None:

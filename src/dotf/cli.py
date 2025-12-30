@@ -302,8 +302,9 @@ def cmd_validate(args: Namespace) -> int:
 
 def cmd_status(args: Namespace) -> int:
     """Handle the status subcommand."""
-    print("status: not implemented")
-    return ExitCode.SUCCESS
+    from dotf.cmd_status import cmd_status as status_impl
+
+    return status_impl(args)
 
 
 def main(argv: list[str] | None = None) -> int:

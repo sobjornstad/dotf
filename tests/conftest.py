@@ -192,6 +192,9 @@ class DotfTestEnv:
             # Patch hostname/username at module level for cmd_use
             mock.patch("dotf.cmd_use.socket.gethostname", return_value="testhost"),
             mock.patch("dotf.cmd_use.getpass.getuser", return_value="testuser"),
+            # Patch hostname/username at module level for cmd_status
+            mock.patch("dotf.cmd_status.socket.gethostname", return_value="testhost"),
+            mock.patch("dotf.cmd_status.getpass.getuser", return_value="testuser"),
         ):
             exit_code = main(list(args))
 
