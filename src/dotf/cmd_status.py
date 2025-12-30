@@ -10,8 +10,8 @@ from typing import TYPE_CHECKING
 
 from dotf.exitcodes import ExitCode
 from dotf.hostfile import HostFile, HostFileParseError
-from dotf.output import error, output_context
-from dotf.paths import expand_path, find_dotfile_locations, format_path_for_display
+from dotf.output import error
+from dotf.paths import InvalidNameError, expand_path, find_dotfile_locations, format_path_for_display
 from dotf.repo import (
     RepositoryError,
     find_repository,
@@ -200,94 +200,97 @@ def _get_dotfile_status(
 def cmd_status(args: Namespace) -> int:
     """Show status of dotfiles.
 
+    Displays the status of each dotfile in the repository, comparing against
+    the host file configuration and filesystem state. The status command always
+    produces output (unlike other commands that are silent on success).
+
     Args:
         args: Parsed command-line arguments.
 
     Returns:
         Exit code.
     """
-    with output_context() as ctx:
-        # Find repository
-        try:
-            repo = find_repository()
-        except RepositoryError as e:
-            error(str(e))
-            return e.exit_code
+    # Find repository
+    try:
+        repo = find_repository()
+    except RepositoryError as e:
+        error(str(e))
+        return e.exit_code
 
-        # Get hostname and username
-        hostname = socket.gethostname()
-        username = getpass.getuser()
+    # Get hostname and username
+    hostname = socket.gethostname()
+    username = getpass.getuser()
 
-        # Get host file path
-        try:
-            host_file_path = get_host_file_path(repo, hostname, username)
-        except Exception as e:
-            error(str(e))
-            return ExitCode.EDGE_CASE
+    # Get host file path
+    try:
+        host_file_path = get_host_file_path(repo, hostname, username)
+    except InvalidNameError as e:
+        error(str(e))
+        return e.exit_code
 
-        # Check if host file exists
-        if not host_file_path.exists():
-            error(
-                f"no host file for {hostname} and {username}; "
-                f"create one in '_hosts'"
-            )
-            return ExitCode.HOST_FILE_NOT_FOUND
+    # Check if host file exists
+    if not host_file_path.exists():
+        error(
+            f"no host file for {hostname} and {username}; "
+            f"create one in '_hosts'"
+        )
+        return ExitCode.HOST_FILE_NOT_FOUND
 
-        # Load host file
-        try:
-            host_file = HostFile.load(host_file_path)
-        except HostFileParseError as e:
-            error(str(e))
-            return ExitCode.CONFIG_PARSE_ERROR
+    # Load host file
+    try:
+        host_file = HostFile.load(host_file_path)
+    except HostFileParseError as e:
+        error(str(e))
+        return ExitCode.CONFIG_PARSE_ERROR
 
-        installed_paths = host_file.installed_paths
+    installed_paths = host_file.installed_paths
 
-        # Use expanduser to get home directory
-        home = Path(os.path.expanduser("~"))
+    # Use expanduser to get home directory
+    home = Path(os.path.expanduser("~"))
 
-        # Determine which dotfiles to check
-        all_dotfiles = list_dotfiles(repo)
+    # Determine which dotfiles to check
+    all_dotfiles = list_dotfiles(repo)
 
-        if args.dotfile_names:
-            # Check only specific dotfiles
-            dotfiles_to_check = args.dotfile_names
-            # Verify they exist in the repository
-            for df_name in dotfiles_to_check:
-                if df_name not in all_dotfiles:
-                    error(f"{df_name} not found in repository")
-                    return ExitCode.PATH_NOT_FOUND
-        else:
-            # Check all dotfiles
-            dotfiles_to_check = all_dotfiles
+    if args.dotfile_names:
+        # Check only specific dotfiles
+        dotfiles_to_check = args.dotfile_names
+        # Verify they exist in the repository
+        for df_name in dotfiles_to_check:
+            if df_name not in all_dotfiles:
+                error(f"{df_name} not found in repository")
+                return ExitCode.PATH_NOT_FOUND
+    else:
+        # Check all dotfiles
+        dotfiles_to_check = all_dotfiles
 
-        # Collect statuses
-        statuses: list[DotfileStatus] = []
-        has_issues = False
+    # Collect statuses
+    statuses: list[DotfileStatus] = []
+    has_issues = False
 
-        for dotfile_name in sorted(dotfiles_to_check):
-            status = _get_dotfile_status(
-                dotfile_name, repo, home, installed_paths
-            )
+    for dotfile_name in sorted(dotfiles_to_check):
+        status = _get_dotfile_status(
+            dotfile_name, repo, home, installed_paths
+        )
 
-            # Skip NOT_USED unless -a is specified or specific dotfiles were requested
-            if (
-                status.status == DotfileStatus.NOT_USED
-                and not args.show_all
-                and not args.dotfile_names
-            ):
-                continue
+        # Skip NOT_USED unless -a is specified or specific dotfiles were requested
+        if (
+            status.status == DotfileStatus.NOT_USED
+            and not args.show_all
+            and not args.dotfile_names
+        ):
+            continue
 
-            statuses.append(status)
+        statuses.append(status)
 
-            # Track if there are any issues
-            if status.status in (DotfileStatus.CONFLICT, DotfileStatus.MISSING):
-                has_issues = True
+        # Track if there are any issues
+        if status.status in (DotfileStatus.CONFLICT, DotfileStatus.MISSING):
+            has_issues = True
 
-        # Output statuses (status always produces output)
-        for status in statuses:
-            print(status.format())
+    # Output statuses (status always produces output)
+    for status in statuses:
+        print(status.format())
 
-        if has_issues:
-            return ExitCode.SUCCESS_WITH_WARNINGS
+    if has_issues:
+        return ExitCode.SUCCESS_WITH_WARNINGS
 
-        return ExitCode.SUCCESS
+    return ExitCode.SUCCESS

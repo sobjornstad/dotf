@@ -73,6 +73,21 @@ class TestStatusDeployed:
         assert "[Deployed] vimrc == ~/.vimrc" in stdout
         assert "[Deployed] zshrc == ~/.zshrc" in stdout
 
+    def test_status_directory_dotfile_deployed(self, env: DotfTestEnv) -> None:
+        """Directory dotfile shows as Deployed when correctly linked."""
+        # Create directory in repo with a file inside
+        env.create_dir(env.repo / "nvim")
+        env.create_file(env.repo / "nvim" / "init.lua", "-- nvim config")
+
+        env.create_host_file("testhost", "testuser", {"nvim": "~/.config/nvim"})
+        env.create_dir("~/.config")
+        env.create_symlink("~/.config/nvim", env.repo / "nvim")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS
+        assert "[Deployed] nvim == ~/.config/nvim" in stdout
+
 
 class TestStatusConflict:
     """Tests for conflict status."""
@@ -123,6 +138,32 @@ class TestStatusConflict:
 
         assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
         assert "[Conflict] bashrc != ~/.bashrc (conflicting file, install requested)" in stdout
+
+    def test_status_broken_symlink_in_host_file(self, env: DotfTestEnv) -> None:
+        """Broken symlink (points to nothing) shows as Conflict."""
+        env.create_file(env.repo / "bashrc", "# bash\n")
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+
+        # Create symlink pointing to non-existent file
+        env.create_symlink("~/.bashrc", "/nonexistent/path")
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+        assert "[Conflict]" in stdout
+
+    def test_status_symlink_to_external_file(self, env: DotfTestEnv) -> None:
+        """Symlink pointing outside repo shows as Conflict."""
+        env.create_file(env.repo / "bashrc", "# repo bashrc\n")
+        env.create_file(env.home / "other_bashrc", "# other\n")
+
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.bashrc"})
+        env.create_symlink("~/.bashrc", env.home / "other_bashrc")  # Points outside repo
+
+        exit_code, stdout, stderr = env.run_dotf("status", cwd=env.repo)
+
+        assert exit_code == ExitCode.SUCCESS_WITH_WARNINGS
+        assert "[Conflict] bashrc != ~/.bashrc" in stdout
 
     def test_status_conflict_in_config_search(self, env: DotfTestEnv) -> None:
         """Conflict found via .config/* search (not in host file)."""
