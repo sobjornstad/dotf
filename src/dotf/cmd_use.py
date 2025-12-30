@@ -12,7 +12,7 @@ from dotf.cmd_deploy import _deploy_single_path
 from dotf.exitcodes import ExitCode
 from dotf.hostfile import HostFile, HostFileParseError, HostFileValidationError
 from dotf.output import error, output_context, verbose, warning
-from dotf.paths import InvalidNameError, expand_path
+from dotf.paths import InvalidNameError, expand_path, format_path_for_display
 from dotf.repo import (
     RepositoryError,
     find_repository,
@@ -21,23 +21,6 @@ from dotf.repo import (
 
 if TYPE_CHECKING:
     from argparse import Namespace
-
-
-def _format_path_for_display(path: Path, home: Path) -> str:
-    """Format a path for display, using ~ for home directory.
-
-    Args:
-        path: The path to format.
-        home: The home directory.
-
-    Returns:
-        Path string with ~ substituted for home directory if applicable.
-    """
-    try:
-        relative = path.relative_to(home)
-        return f"~/{relative}"
-    except ValueError:
-        return str(path)
 
 
 def _is_deployed(target_str: str, dotfile_name: str, repo: Path) -> bool:
@@ -137,8 +120,8 @@ def cmd_use(args: Namespace) -> int:
             if dry_run:
                 # Dry-run output for already configured
                 print(
-                    f"no change: {target_str} already exists in "
-                    f"_hosts/{host_file_name} (pointing to {dotfile_name})"
+                    f"no change: {dotfile_name} already exists in "
+                    f"_hosts/{host_file_name} (deploying to {existing_target})"
                 )
                 return ExitCode.SUCCESS
 
@@ -211,7 +194,7 @@ def cmd_use(args: Namespace) -> int:
         # Show verbose output for successful link
         expanded_target = expand_path(target_str)
         target_path = Path(expanded_target)
-        display_target = _format_path_for_display(target_path, home)
+        display_target = format_path_for_display(target_path, home)
         if target_path.is_symlink():
             verbose(f"linked: {display_target} -> {dotfile_name}", is_verbose)
 

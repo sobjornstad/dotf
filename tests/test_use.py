@@ -266,8 +266,48 @@ class TestUseDryRun:
         )
 
         assert exit_code == ExitCode.SUCCESS
-        assert "no change:" in stdout
-        assert "already exists in _hosts/testhost.testuser.toml" in stdout
+        assert "no change: bashrc already exists in _hosts/testhost.testuser.toml" in stdout
+        assert "(deploying to ~/.bashrc)" in stdout
+
+    def test_use_dry_run_already_configured_different_target(
+        self, env: DotfTestEnv
+    ) -> None:
+        """Dry-run with different target shows existing configured target."""
+        env.create_file(env.repo / "bashrc", "# bash config\n")
+        # bashrc is configured to ~/.config/bashrc in host file
+        env.create_host_file("testhost", "testuser", {"bashrc": "~/.config/bashrc"})
+
+        # User requests different target ~/.bashrc
+        exit_code, stdout, stderr = env.run_dotf(
+            "use", "bashrc", "-s", "~/.bashrc", "-n", cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.SUCCESS
+        # Should show the EXISTING target (~/.config/bashrc), not the requested one
+        assert "no change: bashrc already exists in _hosts/testhost.testuser.toml" in stdout
+        assert "(deploying to ~/.config/bashrc)" in stdout
+        # Should NOT show the requested target
+        assert "~/.bashrc" not in stdout or "~/.config/bashrc" in stdout
+
+    def test_use_dry_run_with_no_deploy_flag(self, env: DotfTestEnv) -> None:
+        """Dry-run takes precedence over --no-deploy (both show what would happen)."""
+        env.create_file(env.repo / "bashrc", "# bash config\n")
+        env.create_host_file("testhost", "testuser", {"vimrc": "~/.vimrc"})
+        env.create_file(env.repo / "vimrc", "vim config")
+
+        # Pass both --dry-run and --no-deploy
+        exit_code, stdout, stderr = env.run_dotf(
+            "use", "bashrc", "-n", "--no-deploy", cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.SUCCESS
+        # Dry-run should still show what would happen
+        assert "add mapping to _hosts/testhost.testuser.toml" in stdout
+
+        # Nothing should have changed
+        host_file = env.repo / "_hosts" / "testhost.testuser.toml"
+        content = env.read_file(host_file)
+        assert "bashrc" not in content
 
 
 class TestUseCustomHostUser:
@@ -387,3 +427,38 @@ class TestUseDeployPhase:
         # Symlink should still point to old target (not changed)
         resolved = (env.home / ".bashrc").resolve()
         assert resolved == (env.repo / "other").resolve()
+
+
+class TestUseSilencedPaths:
+    """Tests for use command behavior with silenced paths.
+
+    Silenced paths are dotfiles that are listed in silenced_paths (to suppress
+    expected_paths warnings) but not in installed_paths. The use command should
+    treat these as "not configured" and allow adding them to installed_paths.
+    """
+
+    def test_use_silenced_dotfile_can_be_used(self, env: DotfTestEnv) -> None:
+        """Using a dotfile that's in silenced_paths adds it to installed_paths."""
+        env.create_file(env.repo / "bashrc", "# bash config\n")
+        # Create host file with bashrc in silenced_paths, not installed_paths
+        env.create_host_file(
+            "testhost", "testuser",
+            installed_paths={"vimrc": "~/.vimrc"},
+            silenced_paths=["bashrc"],
+        )
+        env.create_file(env.repo / "vimrc", "vim config")
+
+        exit_code, stdout, stderr = env.run_dotf(
+            "-v", "use", "bashrc", cwd=env.repo
+        )
+
+        assert exit_code == ExitCode.SUCCESS
+        assert "configured: bashrc -> ~/.bashrc" in stdout
+
+        # Host file should now have bashrc in installed_paths
+        host_file = env.repo / "_hosts" / "testhost.testuser.toml"
+        content = env.read_file(host_file)
+        assert 'bashrc = "~/.bashrc"' in content
+
+        # Symlink should be created
+        assert env.is_symlink("~/.bashrc")

@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from dotf.exitcodes import ExitCode
 from dotf.hostfile import HostFile, HostFileParseError, HostFileValidationError
 from dotf.output import error, output_context, verbose, warning
-from dotf.paths import InvalidNameError, make_relative_symlink
+from dotf.paths import InvalidNameError, format_path_for_display, make_relative_symlink
 from dotf.repo import (
     RepositoryError,
     find_repository,
@@ -37,23 +37,6 @@ def _get_exit_code_for_oserror(e: OSError) -> ExitCode:
     if e.errno in (errno.EACCES, errno.EPERM):
         return ExitCode.PERMISSION_DENIED
     return ExitCode.IO_ERROR
-
-
-def _format_path_for_display(path: Path, home: Path) -> str:
-    """Format a path for display, using ~ for home directory.
-
-    Args:
-        path: The path to format.
-        home: The home directory.
-
-    Returns:
-        Path string with ~ substituted for home directory if applicable.
-    """
-    try:
-        relative = path.relative_to(home)
-        return f"~/{relative}"
-    except ValueError:
-        return str(path)
 
 
 def _infer_dotfile_name(filename: str) -> str:
@@ -155,7 +138,7 @@ def cmd_add(args: Namespace) -> int:
         source_path = Path(os.path.normpath(str(source_path)))
 
         home = Path(os.path.expanduser("~"))
-        display_source = _format_path_for_display(source_path, home)
+        display_source = format_path_for_display(source_path, home)
 
         # Determine the dotfile name
         if args.dotfile_name:

@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from dotf.exitcodes import ExitCode
 from dotf.hostfile import HostFile
 from dotf.output import error, output_context, verbose, warning
-from dotf.paths import InvalidNameError, find_dotfile_locations
+from dotf.paths import InvalidNameError, find_dotfile_locations, format_path_for_display
 from dotf.repo import (
     RepositoryError,
     find_repository,
@@ -47,23 +47,6 @@ def _is_symlink_to_repo_dotfile(
         return resolved == expected
     except OSError:
         return False
-
-
-def _format_path_for_display(path: Path, home: Path) -> str:
-    """Format a path for display, using ~ for home directory.
-
-    Args:
-        path: The path to format.
-        home: The home directory.
-
-    Returns:
-        Path string with ~ substituted for home directory if applicable.
-    """
-    try:
-        relative = path.relative_to(home)
-        return f"~/{relative}"
-    except ValueError:
-        return str(path)
 
 
 def cmd_freeze(args: Namespace) -> int:
@@ -134,7 +117,7 @@ def cmd_freeze(args: Namespace) -> int:
             if len(locations) > 1:
                 # Multiple matches found in .config/*
                 paths_str = "\n".join(
-                    _format_path_for_display(p, home) for p in locations
+                    format_path_for_display(p, home) for p in locations
                 )
                 warning(
                     f"{dotfile_name} found multiple times in '~/.config/*', "
@@ -148,13 +131,13 @@ def cmd_freeze(args: Namespace) -> int:
             # Check if it's a symlink to the repository
             if _is_symlink_to_repo_dotfile(location, dotfile_name, repo):
                 # Valid symlink to repo
-                display_path = _format_path_for_display(location, home)
+                display_path = format_path_for_display(location, home)
                 installed_paths[dotfile_name] = display_path
                 frozen_dotfiles.add(dotfile_name)
                 verbose(f"frozen: {display_path} -> {dotfile_name}", args.verbose)
             else:
                 # File exists but is not a symlink to the repo
-                display_path = _format_path_for_display(location, home)
+                display_path = format_path_for_display(location, home)
                 warning(
                     f"{display_path} looks like a match for {dotfile_name} "
                     f"but is not a symlink to it; not frozen"

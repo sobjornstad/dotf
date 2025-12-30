@@ -192,3 +192,20 @@ def find_dotfile_locations(dotfile_name: str, home: Path) -> list[Path]:
             return found
 
     return found
+
+
+def format_path_for_display(path: Path, home: Path) -> str:
+    """Format a path for display, using ~ for home directory.
+
+    Args:
+        path: The path to format.
+        home: The home directory.
+
+    Returns:
+        Path string with ~ substituted for home directory if applicable.
+    """
+    try:
+        relative = path.relative_to(home)
+        return f"~/{relative}"
+    except ValueError:
+        return str(path)

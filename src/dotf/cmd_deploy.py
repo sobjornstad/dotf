@@ -14,7 +14,7 @@ from dotf.cmd_validate import validate_host_file
 from dotf.exitcodes import ExitCode
 from dotf.hostfile import HostFile, HostFileParseError, HostFileValidationError
 from dotf.output import error, output_context, verbose, warning
-from dotf.paths import expand_path, make_relative_symlink
+from dotf.paths import expand_path, format_path_for_display, make_relative_symlink
 from dotf.repo import (
     RepositoryError,
     find_repository,
@@ -38,23 +38,6 @@ def _get_exit_code_for_oserror(e: OSError) -> ExitCode:
     if e.errno in (errno.EACCES, errno.EPERM):
         return ExitCode.PERMISSION_DENIED
     return ExitCode.IO_ERROR
-
-
-def _format_path_for_display(path: Path, home: Path) -> str:
-    """Format a path for display, using ~ for home directory.
-
-    Args:
-        path: The path to format.
-        home: The home directory.
-
-    Returns:
-        Path string with ~ substituted for home directory if applicable.
-    """
-    try:
-        relative = path.relative_to(home)
-        return f"~/{relative}"
-    except ValueError:
-        return str(path)
 
 
 def _is_correct_symlink(link_path: Path, target_path: Path) -> bool:
@@ -115,7 +98,7 @@ def _deploy_single_path(
     # Expand the target path
     expanded_target = expand_path(target_str)
     target_path = Path(expanded_target)
-    display_target = _format_path_for_display(target_path, home)
+    display_target = format_path_for_display(target_path, home)
 
     # Check parent directory exists
     parent_dir = target_path.parent
@@ -143,7 +126,7 @@ def _deploy_single_path(
     elif target_path.exists():
         # Case (d): regular file or directory exists (not symlink)
         old_path = Path(str(target_path) + ".old")
-        display_old = _format_path_for_display(old_path, home)
+        display_old = format_path_for_display(old_path, home)
 
         if old_path.exists():
             # .old already exists, can't back up
