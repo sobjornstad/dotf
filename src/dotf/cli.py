@@ -265,8 +265,9 @@ def cmd_freeze(args: Namespace) -> int:
 
 def cmd_deploy(args: Namespace) -> int:
     """Handle the deploy subcommand."""
-    print("deploy: not implemented")
-    return ExitCode.SUCCESS
+    from dotf.cmd_deploy import cmd_deploy as deploy_impl
+
+    return deploy_impl(args)
 
 
 def cmd_add(args: Namespace) -> int:

@@ -164,8 +164,8 @@ def test_harness_dotf_toml_exists(env: DotfTestEnv) -> None:
 
 def test_verbose_flag_propagates(env: DotfTestEnv) -> None:
     """Test that -v/--verbose flag is recognized."""
-    # Run with verbose flag - stub commands should still work
-    exit_code, stdout, stderr = env.run_dotf("-v", "deploy")
+    # Run with verbose flag - use status stub command
+    exit_code, stdout, stderr = env.run_dotf("-v", "status")
 
     assert exit_code == ExitCode.SUCCESS
     assert "not implemented" in stdout
@@ -204,9 +204,8 @@ def test_valid_host_user_args_freeze(env: DotfTestEnv) -> None:
 def test_stub_commands_return_success(env: DotfTestEnv) -> None:
     """Test that stub commands print 'not implemented' and return SUCCESS."""
     # Commands without required positional args
-    # Note: validate is fully implemented in Stage 4, freeze in Stage 5
+    # Note: validate is fully implemented in Stage 4, freeze in Stage 5, deploy in Stage 6
     commands = [
-        ["deploy"],
         ["status"],
     ]
 
