@@ -284,8 +284,10 @@ def cmd_use(args: Namespace) -> int:
     """Handle the use subcommand."""
     if not validate_host_user_args(args):
         return ExitCode.INVALID_ARGS
-    print("use: not implemented")
-    return ExitCode.SUCCESS
+
+    from dotf.cmd_use import cmd_use as use_impl
+
+    return use_impl(args)
 
 
 def cmd_validate(args: Namespace) -> int:
