@@ -7,6 +7,10 @@ import re
 from pathlib import Path
 
 from dotf.exitcodes import ExitCode
+from dotf.output import warning
+
+# Track paths we've warned about permission errors to avoid duplicate warnings
+_permission_warned_paths: set[Path] = set()
 
 
 class PathError(Exception):
@@ -176,10 +180,16 @@ def find_dotfile_locations(dotfile_name: str, home: Path) -> list[Path]:
     if config_dir.is_dir():
         config_matches: list[Path] = []
         for subdir in config_dir.iterdir():
-            if subdir.is_dir():
-                potential = subdir / dotfile_name
-                if potential.exists() or potential.is_symlink():
-                    config_matches.append(potential)
+            try:
+                if subdir.is_dir():
+                    potential = subdir / dotfile_name
+                    if potential.exists() or potential.is_symlink():
+                        config_matches.append(potential)
+            except PermissionError:
+                if subdir not in _permission_warned_paths:
+                    _permission_warned_paths.add(subdir)
+                    warning(f"not searching {subdir} for linked dotfiles: permission denied")
+                continue
 
         if config_matches:
             # Return all matches from .config/*
